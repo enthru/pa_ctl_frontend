@@ -25,6 +25,8 @@ static const AlarmText ALARM_TEXTS[] = {
     {"ipower",         "Input overdrive"},
     {"water_temp",     "Water overheating"},
     {"plate_temp",     "Plate overheating"},
+    {"plate_sensor",   "Plate temp sensor failed"},
+    {"water_sensor",   "Water temp sensor failed"},
     {"coeff",          "Low efficiency"},
     {"band",           "Unknown band"},
     {"wrong_band",     "Wrong band"},
