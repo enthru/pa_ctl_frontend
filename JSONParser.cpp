@@ -168,6 +168,7 @@ static void settingsPair(const char* k, const char* v) {
     else if (!strcmp(k, "max_input_power"))     settings.max_input_power     = atof(v);
     else if (!strcmp(k, "min_coeff"))           settings.min_coeff           = atof(v);
     else if (!strcmp(k, "tx_timeout"))          settings.tx_timeout          = atoi(v);
+    else if (!strcmp(k, "swr_min_power"))       settings.swr_min_power       = atoi(v);
     else if (!strcmp(k, "autoband"))            settings.autoband            = !strcmp(v, "true");
     else if (!strcmp(k, "default_band")) {
         strncpy(settings.default_band, v, sizeof(settings.default_band) - 1);

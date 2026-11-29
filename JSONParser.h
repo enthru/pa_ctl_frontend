@@ -50,6 +50,9 @@ typedef struct {
     // Backend TX time-out timer, seconds (10..1800). 0 = not yet read from the backend:
     // sendSettingsData() then omits the key so the backend keeps its stored value.
     int tx_timeout;
+    // Backend: SWR protection only above this forward power, W (10..500). 0 = not yet read,
+    // omitted from sendSettingsData() like tx_timeout.
+    int swr_min_power;
     bool autoband;
     char default_band[10];
 } SettingsData;

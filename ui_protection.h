@@ -45,6 +45,9 @@ extern void ui_event_maxIPWRSlider( lv_event_t * e);
 extern lv_obj_t *ui_maxIPWRSlider;
 extern lv_obj_t *ui_Label57;
 extern lv_obj_t *ui_maxIPWR;
+extern void ui_event_swrMinPwrSlider( lv_event_t * e);
+extern lv_obj_t *ui_swrMinPwrSlider;
+extern lv_obj_t *ui_swrMinPwr;
 // CUSTOM VARIABLES
 
 #ifdef __cplusplus

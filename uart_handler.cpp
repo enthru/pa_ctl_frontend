@@ -28,6 +28,7 @@ void debugSettingsData() {
     LOG_TRACE("Fan temp min/max: %d/%d", settings.min_fan_speed_temp, settings.max_fan_speed_temp);
     LOG_TRACE("Min Coeff: %d  Max input power: %d", settings.min_coeff, settings.max_input_power);
     LOG_TRACE("TX timeout: %d s", settings.tx_timeout);
+    LOG_TRACE("SWR check from: %d W", settings.swr_min_power);
     LOG_TRACE("Autoband: %d  Default Band: %s", settings.autoband, settings.default_band);
     LOG_TRACE("====================");
 }
@@ -150,6 +151,10 @@ void sendSettingsData() {
     char tot[32] = "";
     if (settings.tx_timeout > 0)
         snprintf(tot, sizeof(tot), "\"tx_timeout\":%d,", settings.tx_timeout);
+    // swr_min_power: same rule — never send an unread 0 (it would clamp to 10 W).
+    char smp[32] = "";
+    if (settings.swr_min_power > 0)
+        snprintf(smp, sizeof(smp), "\"swr_min_power\":%d,", settings.swr_min_power);
 
     char json[768];
     snprintf(json, sizeof(json),
@@ -166,6 +171,7 @@ void sendSettingsData() {
         "\"max_input_power\":%d,"
         "\"min_coeff\":%d,"
         "%s"
+        "%s"
         "\"autoband\":%s,"
         "\"default_band\":\"%s\"}}",
         settings.max_swr,
@@ -180,6 +186,7 @@ void sendSettingsData() {
         settings.max_input_power,
         settings.min_coeff,
         tot,
+        smp,
         settings.autoband ? "true" : "false",
         settings.default_band
     );

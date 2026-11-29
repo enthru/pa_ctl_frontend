@@ -172,6 +172,8 @@ void resetPeaks(lv_event_t * /*e*/) {
 // Set when the TX-timeout slider on the second settings screen is moved after the
 // screen was filled from the backend (see protectionOpened / saveSettings).
 static bool txTimeoutTouched = false;
+// Same for the SWR-check power floor slider on the first settings screen.
+static bool swrMinPwrTouched = false;
 
 void protectionOpened(lv_event_t * /*e*/) {
     LOG_INFO("Opening protection screen, requesting settings");
@@ -218,6 +220,24 @@ void protectionOpened(lv_event_t * /*e*/) {
     } else {
         lv_label_set_text(ui_txTimeout, "TX timeout: -- s");
     }
+
+    // 10 W slider units; caption shows the exact backend value, written back only if moved.
+    swrMinPwrTouched = false;
+    if (settings.swr_min_power > 0) {
+        int v = (settings.swr_min_power + 5) / 10;
+        if (v < 1) v = 1;
+        if (v > 50) v = 50;
+        lv_slider_set_value(ui_swrMinPwrSlider, v, LV_ANIM_OFF);
+        lv_label_set_text_fmt(ui_swrMinPwr, "SWR from: %d W", settings.swr_min_power);
+    } else {
+        lv_label_set_text(ui_swrMinPwr, "SWR from: -- W");
+    }
+}
+
+void swrMinPowerChanged(lv_event_t *e) {
+    lv_obj_t *s = lv_event_get_target_obj(e);
+    swrMinPwrTouched = true;
+    lv_label_set_text_fmt(ui_swrMinPwr, "SWR from: %d W", (int)lv_slider_get_value(s) * 10);
 }
 
 void txTimeoutChanged(lv_event_t *e) {
@@ -271,6 +291,8 @@ void settingsNext(lv_event_t * /*e*/) {
     settings.max_plate_temp  = lv_slider_get_value(ui_plateTmpSlider);
     settings.max_water_temp  = lv_slider_get_value(ui_waterTmpSlider);
     settings.max_input_power = lv_slider_get_value(ui_maxIPWRSlider);
+    if (swrMinPwrTouched && settings.swr_min_power > 0)
+        settings.swr_min_power = lv_slider_get_value(ui_swrMinPwrSlider) * 10;
 }
 
 void saveSettings(lv_event_t * /*e*/) {

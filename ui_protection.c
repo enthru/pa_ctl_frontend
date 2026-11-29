@@ -5,7 +5,7 @@
 
 #include "ui.h"
 
-lv_obj_t *ui_protection = NULL;lv_obj_t *ui_Label18 = NULL;lv_obj_t *ui_Label19 = NULL;lv_obj_t *ui_swrSlider = NULL;lv_obj_t *ui_currentSlider = NULL;lv_obj_t *ui_maxSWR = NULL;lv_obj_t *ui_maxCurr = NULL;lv_obj_t *ui_Button8 = NULL;lv_obj_t *ui_Label22 = NULL;lv_obj_t *ui_Button9 = NULL;lv_obj_t *ui_Label23 = NULL;lv_obj_t *ui_voltageSlider = NULL;lv_obj_t *ui_Label9 = NULL;lv_obj_t *ui_waterTmpSliderLabel = NULL;lv_obj_t *ui_waterTmpSlider = NULL;lv_obj_t *ui_Label15 = NULL;lv_obj_t *ui_plateTmpSlider = NULL;lv_obj_t *ui_maxVoltage = NULL;lv_obj_t *ui_maxPlateTemp = NULL;lv_obj_t *ui_maxWaterTemp = NULL;lv_obj_t *ui_maxIPWRSlider = NULL;lv_obj_t *ui_Label57 = NULL;lv_obj_t *ui_maxIPWR = NULL;
+lv_obj_t *ui_protection = NULL;lv_obj_t *ui_Label18 = NULL;lv_obj_t *ui_Label19 = NULL;lv_obj_t *ui_swrSlider = NULL;lv_obj_t *ui_currentSlider = NULL;lv_obj_t *ui_maxSWR = NULL;lv_obj_t *ui_maxCurr = NULL;lv_obj_t *ui_Button8 = NULL;lv_obj_t *ui_Label22 = NULL;lv_obj_t *ui_Button9 = NULL;lv_obj_t *ui_Label23 = NULL;lv_obj_t *ui_voltageSlider = NULL;lv_obj_t *ui_Label9 = NULL;lv_obj_t *ui_waterTmpSliderLabel = NULL;lv_obj_t *ui_waterTmpSlider = NULL;lv_obj_t *ui_Label15 = NULL;lv_obj_t *ui_plateTmpSlider = NULL;lv_obj_t *ui_maxVoltage = NULL;lv_obj_t *ui_maxPlateTemp = NULL;lv_obj_t *ui_maxWaterTemp = NULL;lv_obj_t *ui_maxIPWRSlider = NULL;lv_obj_t *ui_Label57 = NULL;lv_obj_t *ui_maxIPWR = NULL;lv_obj_t *ui_swrMinPwrSlider = NULL;lv_obj_t *ui_swrMinPwr = NULL;
 // event funtions
 void ui_event_protection( lv_event_t * e) {
     lv_event_code_t event_code = lv_event_get_code(e);
@@ -75,6 +75,14 @@ void ui_event_plateTmpSlider( lv_event_t * e) {
 
 if ( event_code == LV_EVENT_VALUE_CHANGED) {
       _ui_slider_set_text_value( ui_maxPlateTemp, target, "", "");
+}
+}
+
+void ui_event_swrMinPwrSlider( lv_event_t * e) {
+    lv_event_code_t event_code = lv_event_get_code(e);
+
+if ( event_code == LV_EVENT_VALUE_CHANGED) {
+      swrMinPowerChanged( e );
 }
 }
 
@@ -309,6 +317,31 @@ lv_obj_set_align( ui_maxIPWR, LV_ALIGN_CENTER );
 lv_label_set_text(ui_maxIPWR,"XX");
 lv_obj_set_style_text_font(ui_maxIPWR, &lv_font_montserrat_20, LV_PART_MAIN| LV_STATE_DEFAULT);
 
+// SWR-check power floor (backend swr_min_power). Sits in the free bottom-centre gap between
+// DISCARD and NEXT; the value is part of the caption ("SWR from: 100 W"); slider units are
+// 10 W (1..50 = 10..500 W).
+ui_swrMinPwr = lv_label_create(ui_protection);
+lv_obj_set_width( ui_swrMinPwr, LV_SIZE_CONTENT);  /// 1
+lv_obj_set_height( ui_swrMinPwr, LV_SIZE_CONTENT);   /// 1
+lv_obj_set_x( ui_swrMinPwr, 0 );
+lv_obj_set_y( ui_swrMinPwr, 80 );
+lv_obj_set_align( ui_swrMinPwr, LV_ALIGN_CENTER );
+lv_label_set_text(ui_swrMinPwr,"SWR from: -- W");
+lv_obj_set_style_text_font(ui_swrMinPwr, &lv_font_montserrat_16, LV_PART_MAIN| LV_STATE_DEFAULT);
+
+ui_swrMinPwrSlider = lv_slider_create(ui_protection);
+lv_slider_set_range( ui_swrMinPwrSlider, 1, 50);
+lv_slider_set_value( ui_swrMinPwrSlider, 10, LV_ANIM_OFF);
+if (lv_slider_get_mode(ui_swrMinPwrSlider)==LV_SLIDER_MODE_RANGE ) lv_slider_set_left_value( ui_swrMinPwrSlider, 0, LV_ANIM_OFF);
+lv_obj_set_width( ui_swrMinPwrSlider, 140);
+lv_obj_set_height( ui_swrMinPwrSlider, 10);
+lv_obj_set_x( ui_swrMinPwrSlider, 0 );
+lv_obj_set_y( ui_swrMinPwrSlider, 106 );
+lv_obj_set_align( ui_swrMinPwrSlider, LV_ALIGN_CENTER );
+
+//Compensating for LVGL9.1 draw crash with bar/slider max value when top-padding is nonzero and right-padding is 0
+if (lv_obj_get_style_pad_top(ui_swrMinPwrSlider,LV_PART_MAIN) > 0) lv_obj_set_style_pad_right( ui_swrMinPwrSlider, lv_obj_get_style_pad_right(ui_swrMinPwrSlider,LV_PART_MAIN) + 1, LV_PART_MAIN );
+
 lv_obj_add_event_cb(ui_swrSlider, ui_event_swrSlider, LV_EVENT_ALL, NULL);
 lv_obj_add_event_cb(ui_currentSlider, ui_event_currentSlider, LV_EVENT_ALL, NULL);
 lv_obj_add_event_cb(ui_Button8, ui_event_Button8, LV_EVENT_ALL, NULL);
@@ -317,6 +350,7 @@ lv_obj_add_event_cb(ui_voltageSlider, ui_event_voltageSlider, LV_EVENT_ALL, NULL
 lv_obj_add_event_cb(ui_waterTmpSlider, ui_event_waterTmpSlider, LV_EVENT_ALL, NULL);
 lv_obj_add_event_cb(ui_plateTmpSlider, ui_event_plateTmpSlider, LV_EVENT_ALL, NULL);
 lv_obj_add_event_cb(ui_maxIPWRSlider, ui_event_maxIPWRSlider, LV_EVENT_ALL, NULL);
+lv_obj_add_event_cb(ui_swrMinPwrSlider, ui_event_swrMinPwrSlider, LV_EVENT_ALL, NULL);
 lv_obj_add_event_cb(ui_protection, ui_event_protection, LV_EVENT_ALL, NULL);
 
 }
@@ -349,5 +383,7 @@ ui_maxWaterTemp= NULL;
 ui_maxIPWRSlider= NULL;
 ui_Label57= NULL;
 ui_maxIPWR= NULL;
+ui_swrMinPwrSlider= NULL;
+ui_swrMinPwr= NULL;
 
 }
