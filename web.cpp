@@ -757,35 +757,11 @@ void handleCalibrationPage() {
         <h1>Calibration</h1>
         <form id="calibrationForm" action="/savecalibration" method="POST">
             <div class="form-grid">
-                <section class="card"><h2>Low band</h2>
-                    <div class="fields">
-                        <div class="settings-item"><label>FWD</label>
-                            <input type="number" id="low_fwd_coeff" name="low_fwd_coeff" step="0.0001" min="1" max="1000" value="0"></div>
-                        <div class="settings-item"><label>REV</label>
-                            <input type="number" id="low_rev_coeff" name="low_rev_coeff" step="0.0001" min="1" max="1000" value="0"></div>
-                        <div class="settings-item"><label>Input FWD</label>
-                            <input type="number" id="low_ifwd_coeff" name="low_ifwd_coeff" step="0.0001" min="1" max="1000" value="0"></div>
-                    </div>
-                </section>
-                <section class="card"><h2>Mid band</h2>
-                    <div class="fields">
-                        <div class="settings-item"><label>FWD</label>
-                            <input type="number" id="mid_fwd_coeff" name="mid_fwd_coeff" step="0.0001" min="1" max="1000" value="0"></div>
-                        <div class="settings-item"><label>REV</label>
-                            <input type="number" id="mid_rev_coeff" name="mid_rev_coeff" step="0.0001" min="1" max="1000" value="0"></div>
-                        <div class="settings-item"><label>Input FWD</label>
-                            <input type="number" id="mid_ifwd_coeff" name="mid_ifwd_coeff" step="0.0001" min="1" max="1000" value="0"></div>
-                    </div>
-                </section>
-                <section class="card"><h2>High band</h2>
-                    <div class="fields">
-                        <div class="settings-item"><label>FWD</label>
-                            <input type="number" id="high_fwd_coeff" name="high_fwd_coeff" step="0.0001" min="1" max="1000" value="0"></div>
-                        <div class="settings-item"><label>REV</label>
-                            <input type="number" id="high_rev_coeff" name="high_rev_coeff" step="0.0001" min="1" max="1000" value="0"></div>
-                        <div class="settings-item"><label>Input FWD</label>
-                            <input type="number" id="high_ifwd_coeff" name="high_ifwd_coeff" step="0.0001" min="1" max="1000" value="0"></div>
-                    </div>
+                <section class="card wide"><h2>Power detectors, per band</h2>
+                    <table class="bandcal">
+                        <thead><tr><th>Band</th><th>FWD</th><th>REV</th><th>Input FWD</th></tr></thead>
+                        <tbody id="bandcalBody"></tbody>
+                    </table>
                 </section>
                 <section class="card"><h2>Supply &amp; sensors</h2>
                     <div class="fields">
@@ -812,6 +788,29 @@ void handleCalibrationPage() {
     )rawliteral");
     server.sendContent_P(ALERT_JS);
     server.sendContent_P(R"rawliteral(
+        // Same order as the backend's Band_t / CAL_BAND_NAMES. Inputs are created here so the
+        // form POSTs "<band>_fwd" / "<band>_rev" / "<band>_ifwd" for every band.
+        const CAL_BANDS = ['160m','80m','60m','40m','30m','20m','17m','15m','12m','10m','6m'];
+        const CAL_KINDS = ['fwd','rev','ifwd'];
+        (function buildBandRows() {
+            const body = document.getElementById('bandcalBody');
+            CAL_BANDS.forEach(b => {
+                const tr = document.createElement('tr');
+                const th = document.createElement('th');
+                th.textContent = b;
+                tr.appendChild(th);
+                CAL_KINDS.forEach(k => {
+                    const td = document.createElement('td');
+                    const inp = document.createElement('input');
+                    inp.type = 'number'; inp.step = '0.0001'; inp.min = '1'; inp.max = '1000';
+                    inp.id = inp.name = b + '_' + k;
+                    inp.value = '0';
+                    td.appendChild(inp);
+                    tr.appendChild(td);
+                });
+                body.appendChild(tr);
+            });
+        })();
         function loadCalibration(attempt) {
             attempt = attempt || 1;
             const msg = document.getElementById('message');
@@ -823,11 +822,9 @@ void handleCalibrationPage() {
                 return r.json();
             })
             .then(data => {
-                ['low_fwd_coeff','low_rev_coeff','low_ifwd_coeff',
-                'mid_fwd_coeff','mid_rev_coeff','mid_ifwd_coeff',
-                'high_fwd_coeff','high_rev_coeff','high_ifwd_coeff',
-                'voltage_coeff','current_coeff','rsrv_coeff','acs_zero','acs_sens']
-                .forEach(id => { document.getElementById(id).value = data[id]; });
+                const ids = ['voltage_coeff','current_coeff','rsrv_coeff','acs_zero','acs_sens'];
+                CAL_BANDS.forEach(b => CAL_KINDS.forEach(k => ids.push(b + '_' + k)));
+                ids.forEach(id => { if (data[id] !== undefined) document.getElementById(id).value = data[id]; });
                 msg.textContent = '';
             })
             .catch(e => {
@@ -861,33 +858,36 @@ void handleGetCalibration() {
         server.send(503, "application/json", "{\"error\":\"Busy or timeout\"}");
         return;
     }
-    char r[640];
-    snprintf(r, sizeof(r),
-        "{\"low_fwd_coeff\":%.4f,\"low_rev_coeff\":%.4f,\"low_ifwd_coeff\":%.4f,"
-        "\"mid_fwd_coeff\":%.4f,\"mid_rev_coeff\":%.4f,\"mid_ifwd_coeff\":%.4f,"
-        "\"high_fwd_coeff\":%.4f,\"high_rev_coeff\":%.4f,\"high_ifwd_coeff\":%.4f,"
-        "\"voltage_coeff\":%.4f,\"current_coeff\":%.4f,\"rsrv_coeff\":%.4f,"
-        "\"acs_zero\":%.4f,\"acs_sens\":%.4f}",
-        calibration.low_fwd_coeff,  calibration.low_rev_coeff,  calibration.low_ifwd_coeff,
-        calibration.mid_fwd_coeff,  calibration.mid_rev_coeff,  calibration.mid_ifwd_coeff,
-        calibration.high_fwd_coeff, calibration.high_rev_coeff, calibration.high_ifwd_coeff,
+    char r[1024];
+    int n = snprintf(r, sizeof(r),
+        "{\"voltage_coeff\":%.4f,\"current_coeff\":%.4f,\"rsrv_coeff\":%.4f,"
+        "\"acs_zero\":%.4f,\"acs_sens\":%.4f",
         calibration.voltage_coeff,  calibration.current_coeff,  calibration.rsrv_coeff,
         calibration.acs_zero,       calibration.acs_sens);
+    for (int b = 0; b < CAL_BAND_COUNT && n > 0 && n < (int)sizeof(r); b++) {
+        n += snprintf(r + n, sizeof(r) - n,
+            ",\"%s_fwd\":%.4f,\"%s_rev\":%.4f,\"%s_ifwd\":%.4f",
+            CAL_BAND_NAMES[b], calibration.band_fwd[b],
+            CAL_BAND_NAMES[b], calibration.band_rev[b],
+            CAL_BAND_NAMES[b], calibration.band_ifwd[b]);
+    }
+    if (n <= 0 || n >= (int)sizeof(r) - 1) {
+        server.send(500, "application/json", "{\"error\":\"too long\"}");
+        return;
+    }
+    strcpy(r + n, "}");
     server.send(200, "application/json", r);
 }
 
 void handleSaveCalibration() {
     if (server.method() != HTTP_POST) { server.send(405, "text/plain", "Method Not Allowed"); return; }
     if (backendBusy() || isTransmitting()) { server.send(409, "text/plain", "Backend busy or transmitting"); return; }
-    if (server.hasArg("low_fwd_coeff"))  calibration.low_fwd_coeff  = server.arg("low_fwd_coeff").toFloat();
-    if (server.hasArg("low_rev_coeff"))  calibration.low_rev_coeff  = server.arg("low_rev_coeff").toFloat();
-    if (server.hasArg("low_ifwd_coeff")) calibration.low_ifwd_coeff = server.arg("low_ifwd_coeff").toFloat();
-    if (server.hasArg("mid_fwd_coeff"))  calibration.mid_fwd_coeff  = server.arg("mid_fwd_coeff").toFloat();
-    if (server.hasArg("mid_rev_coeff"))  calibration.mid_rev_coeff  = server.arg("mid_rev_coeff").toFloat();
-    if (server.hasArg("mid_ifwd_coeff")) calibration.mid_ifwd_coeff = server.arg("mid_ifwd_coeff").toFloat();
-    if (server.hasArg("high_fwd_coeff")) calibration.high_fwd_coeff = server.arg("high_fwd_coeff").toFloat();
-    if (server.hasArg("high_rev_coeff")) calibration.high_rev_coeff = server.arg("high_rev_coeff").toFloat();
-    if (server.hasArg("high_ifwd_coeff"))calibration.high_ifwd_coeff= server.arg("high_ifwd_coeff").toFloat();
+    for (int b = 0; b < CAL_BAND_COUNT; b++) {
+        String n = CAL_BAND_NAMES[b];
+        if (server.hasArg(n + "_fwd"))  calibration.band_fwd[b]  = server.arg(n + "_fwd").toFloat();
+        if (server.hasArg(n + "_rev"))  calibration.band_rev[b]  = server.arg(n + "_rev").toFloat();
+        if (server.hasArg(n + "_ifwd")) calibration.band_ifwd[b] = server.arg(n + "_ifwd").toFloat();
+    }
     if (server.hasArg("voltage_coeff"))  calibration.voltage_coeff  = server.arg("voltage_coeff").toFloat();
     if (server.hasArg("current_coeff"))  calibration.current_coeff  = server.arg("current_coeff").toFloat();
     if (server.hasArg("rsrv_coeff"))     calibration.rsrv_coeff     = server.arg("rsrv_coeff").toFloat();
@@ -975,6 +975,11 @@ body.debug-on .stat b { font-family: ui-monospace, Menlo, monospace; }
 .settings-item.row { flex-direction: row; justify-content: space-between; align-items: center; margin-top: 12px; }
 .settings-item label { color: var(--mut); font-size: .85em; }
 .settings-item input, .settings-item select { width: 100%; padding: 8px 10px; background: var(--card2); color: var(--txt); border: 1px solid var(--line); border-radius: 8px; font-size: 1em; font-variant-numeric: tabular-nums; }
+.bandcal { width: 100%; border-collapse: collapse; }
+.bandcal th { color: var(--mut); font-size: .85em; font-weight: 500; text-align: left; padding: 4px 6px; }
+.bandcal td { padding: 3px 6px; }
+.bandcal input { width: 100%; padding: 6px 8px; background: var(--card2); color: var(--txt); border: 1px solid var(--line); border-radius: 8px; font-size: 1em; font-variant-numeric: tabular-nums; }
+.bandcal input:focus { outline: none; border-color: var(--acc); }
 .settings-item input:focus, .settings-item select:focus { outline: none; border-color: var(--acc); box-shadow: 0 0 0 2px rgba(61,139,253,.25); }
 .hint, small { color: var(--mut); font-size: .85em; }
 .hint { margin: -4px 0 10px; }

@@ -45,7 +45,8 @@ lv_display_t *disp        = nullptr;
 lv_color_t   *disp_draw_buf = nullptr;
 
 // ─── UART buffer ──────────────────────────────────────────────────────────────
-char receivedData[512];
+// 1024: the calibration reply with per-band coefficients is ~830 bytes.
+char receivedData[1024];
 int  dataIndex = 0;
 
 // ─── Test timer ───────────────────────────────────────────────────────────────

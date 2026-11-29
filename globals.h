@@ -69,7 +69,7 @@ extern lv_display_t *disp;
 extern lv_color_t   *disp_draw_buf;
 
 // ─── UART buffer ──────────────────────────────────────────────────────────────
-extern char receivedData[512];
+extern char receivedData[1024];
 extern int  dataIndex;
 
 // ─── Test timer ───────────────────────────────────────────────────────────────

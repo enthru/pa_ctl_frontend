@@ -57,16 +57,15 @@ typedef struct {
     char default_band[10];
 } SettingsData;
 
+// Per-band power-detector calibration. Same band order as the backend's Band_t; on the
+// wire each band is three flat keys "<band>_fwd" / "<band>_rev" / "<band>_ifwd".
+#define CAL_BAND_COUNT 11
+extern const char* const CAL_BAND_NAMES[CAL_BAND_COUNT];
+
 typedef struct {
-    float low_fwd_coeff;
-    float low_rev_coeff;
-    float low_ifwd_coeff;
-    float mid_fwd_coeff;
-    float mid_rev_coeff;
-    float mid_ifwd_coeff;
-    float high_fwd_coeff;
-    float high_rev_coeff;
-    float high_ifwd_coeff;
+    float band_fwd[CAL_BAND_COUNT];
+    float band_rev[CAL_BAND_COUNT];
+    float band_ifwd[CAL_BAND_COUNT];
     float voltage_coeff;
     float current_coeff;
     float rsrv_coeff;

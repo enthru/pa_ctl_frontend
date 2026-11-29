@@ -35,12 +35,10 @@ void debugSettingsData() {
 
 void debugCalibrationData() {
     LOG_TRACE("=== CALIBRATION DATA ===");
-    LOG_TRACE("Low  FWD/REV/IFWD: %.4f/%.4f/%.4f",
-              calibration.low_fwd_coeff, calibration.low_rev_coeff, calibration.low_ifwd_coeff);
-    LOG_TRACE("Mid  FWD/REV/IFWD: %.4f/%.4f/%.4f",
-              calibration.mid_fwd_coeff, calibration.mid_rev_coeff, calibration.mid_ifwd_coeff);
-    LOG_TRACE("High FWD/REV/IFWD: %.4f/%.4f/%.4f",
-              calibration.high_fwd_coeff, calibration.high_rev_coeff, calibration.high_ifwd_coeff);
+    for (int b = 0; b < CAL_BAND_COUNT; b++) {
+        LOG_TRACE("%-4s FWD/REV/IFWD: %.4f/%.4f/%.4f", CAL_BAND_NAMES[b],
+                  calibration.band_fwd[b], calibration.band_rev[b], calibration.band_ifwd[b]);
+    }
     LOG_TRACE("Voltage: %.4f  Current: %.4f  Reserve: %.4f",
               calibration.voltage_coeff, calibration.current_coeff, calibration.rsrv_coeff);
     LOG_TRACE("ACS zero/sens: %.4f/%.4f", calibration.acs_zero, calibration.acs_sens);
@@ -259,29 +257,28 @@ void sendCalibrationCommand() {
 void sendCalibrationData() {
     LOG_INFO("Sending calibration data");
 
-    char json[768];
-    snprintf(json, sizeof(json),
+    char json[1024];   // ~830 bytes with all 11 bands
+    int n = snprintf(json, sizeof(json),
         "{\"calibration\":{"
-        "\"low_fwd_coeff\":%.4f,"
-        "\"low_rev_coeff\":%.4f,"
-        "\"low_ifwd_coeff\":%.4f,"
-        "\"mid_fwd_coeff\":%.4f,"
-        "\"mid_rev_coeff\":%.4f,"
-        "\"mid_ifwd_coeff\":%.4f,"
-        "\"high_fwd_coeff\":%.4f,"
-        "\"high_rev_coeff\":%.4f,"
-        "\"high_ifwd_coeff\":%.4f,"
         "\"voltage_coeff\":%.4f,"
         "\"current_coeff\":%.4f,"
         "\"rsrv_coeff\":%.4f,"
         "\"acs_zero\":%.4f,"
-        "\"acs_sens\":%.4f}}",
-        calibration.low_fwd_coeff,  calibration.low_rev_coeff,  calibration.low_ifwd_coeff,
-        calibration.mid_fwd_coeff,  calibration.mid_rev_coeff,  calibration.mid_ifwd_coeff,
-        calibration.high_fwd_coeff, calibration.high_rev_coeff, calibration.high_ifwd_coeff,
+        "\"acs_sens\":%.4f",
         calibration.voltage_coeff,  calibration.current_coeff,  calibration.rsrv_coeff,
-        calibration.acs_zero,       calibration.acs_sens
-    );
+        calibration.acs_zero,       calibration.acs_sens);
+    for (int b = 0; b < CAL_BAND_COUNT && n > 0 && n < (int)sizeof(json); b++) {
+        n += snprintf(json + n, sizeof(json) - n,
+            ",\"%s_fwd\":%.4f,\"%s_rev\":%.4f,\"%s_ifwd\":%.4f",
+            CAL_BAND_NAMES[b], calibration.band_fwd[b],
+            CAL_BAND_NAMES[b], calibration.band_rev[b],
+            CAL_BAND_NAMES[b], calibration.band_ifwd[b]);
+    }
+    if (n <= 0 || n >= (int)sizeof(json) - 2) {
+        LOG_WARN("Calibration JSON too long, not sent");
+        return;
+    }
+    strcpy(json + n, "}}");
 
     LOG_TRACE("Calibration JSON: %s", json);
     Serial1.println(json);
@@ -599,7 +596,7 @@ void handleUARTData() {
                 dataIndex = 0;
                 receivedData[0] = 0;
             }
-        } else if (c != '\r' && dataIndex < 511) {
+        } else if (c != '\r' && dataIndex < (int)sizeof(receivedData) - 1) {
             receivedData[dataIndex++] = c;
         }
     }

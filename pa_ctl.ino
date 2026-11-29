@@ -37,6 +37,8 @@ static const AlarmText ALARM_TEXTS[] = {
 
 void setup() {
     Serial.begin(115200);
+    // The calibration reply (~830 bytes) is longer than the default 256-byte RX buffer.
+    Serial1.setRxBufferSize(2048);
     Serial1.begin(115200, SERIAL_8N1, 18, 17);
 
     preferences.begin(PREF_NAMESPACE, false);

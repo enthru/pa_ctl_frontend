@@ -125,17 +125,30 @@ int parseStatusJson(char* jsonString) {
 
 // ─── Calibration ─────────────────────────────────────────────────────────────────
 
+const char* const CAL_BAND_NAMES[CAL_BAND_COUNT] = {
+    "160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m"
+};
+
+// "<band>_fwd" / "<band>_rev" / "<band>_ifwd" -> the per-band arrays. Returns false if the
+// key is not a per-band key.
+static bool bandCalPair(const char* k, const char* v) {
+    const char* us = strrchr(k, '_');
+    if (!us) return false;
+    size_t plen = us - k;
+    for (int b = 0; b < CAL_BAND_COUNT; b++) {
+        if (strlen(CAL_BAND_NAMES[b]) != plen || strncmp(k, CAL_BAND_NAMES[b], plen) != 0) continue;
+        const char* sfx = us + 1;
+        if      (!strcmp(sfx, "fwd"))  { calibration.band_fwd[b]  = atof(v); return true; }
+        else if (!strcmp(sfx, "rev"))  { calibration.band_rev[b]  = atof(v); return true; }
+        else if (!strcmp(sfx, "ifwd")) { calibration.band_ifwd[b] = atof(v); return true; }
+        return false;
+    }
+    return false;
+}
+
 static void calibrationPair(const char* k, const char* v) {
-    if      (!strcmp(k, "low_fwd_coeff"))   calibration.low_fwd_coeff   = atof(v);
-    else if (!strcmp(k, "low_rev_coeff"))   calibration.low_rev_coeff   = atof(v);
-    else if (!strcmp(k, "low_ifwd_coeff"))  calibration.low_ifwd_coeff  = atof(v);
-    else if (!strcmp(k, "mid_fwd_coeff"))   calibration.mid_fwd_coeff   = atof(v);
-    else if (!strcmp(k, "mid_rev_coeff"))   calibration.mid_rev_coeff   = atof(v);
-    else if (!strcmp(k, "mid_ifwd_coeff"))  calibration.mid_ifwd_coeff  = atof(v);
-    else if (!strcmp(k, "high_fwd_coeff"))  calibration.high_fwd_coeff  = atof(v);
-    else if (!strcmp(k, "high_rev_coeff"))  calibration.high_rev_coeff  = atof(v);
-    else if (!strcmp(k, "high_ifwd_coeff")) calibration.high_ifwd_coeff = atof(v);
-    else if (!strcmp(k, "voltage_coeff"))   calibration.voltage_coeff   = atof(v);
+    if (bandCalPair(k, v)) return;
+    if      (!strcmp(k, "voltage_coeff"))   calibration.voltage_coeff   = atof(v);
     else if (!strcmp(k, "current_coeff"))   calibration.current_coeff   = atof(v);
     else if (!strcmp(k, "rsrv_coeff"))      calibration.rsrv_coeff      = atof(v);
     else if (!strcmp(k, "acs_zero"))        calibration.acs_zero        = atof(v);
@@ -143,7 +156,7 @@ static void calibrationPair(const char* k, const char* v) {
 }
 
 int parseCalibrationJson(char* jsonString) {
-    char calibrationObj[512];
+    char calibrationObj[1024];   // ~830 bytes with all 11 bands
     if (!extractObject(jsonString, "\"calibration\":", calibrationObj, sizeof(calibrationObj))) {
         return 0;
     }
