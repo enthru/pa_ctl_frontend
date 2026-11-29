@@ -32,6 +32,7 @@ static const AlarmText ALARM_TEXTS[] = {
     {"band",           "Unknown band"},
     {"wrong_band",     "Wrong band"},
     {"unk_freq_on_tx", "Frequency out of band"},
+    {"tx_timeout",     "TX timeout"},
 };
 
 void setup() {

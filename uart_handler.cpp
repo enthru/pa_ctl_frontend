@@ -27,6 +27,7 @@ void debugSettingsData() {
     LOG_TRACE("Pump temp min/max: %d/%d", settings.min_pump_speed_temp, settings.max_pump_speed_temp);
     LOG_TRACE("Fan temp min/max: %d/%d", settings.min_fan_speed_temp, settings.max_fan_speed_temp);
     LOG_TRACE("Min Coeff: %d  Max input power: %d", settings.min_coeff, settings.max_input_power);
+    LOG_TRACE("TX timeout: %d s", settings.tx_timeout);
     LOG_TRACE("Autoband: %d  Default Band: %s", settings.autoband, settings.default_band);
     LOG_TRACE("====================");
 }
@@ -110,6 +111,12 @@ void sendSettingsData() {
 
     memcpy(&pendingSettings, &settings, sizeof(SettingsData));
 
+    // tx_timeout only once it has been read from the backend: a 0 here would be clamped
+    // up to the 10 s minimum and silently replace the configured timer.
+    char tot[32] = "";
+    if (settings.tx_timeout > 0)
+        snprintf(tot, sizeof(tot), "\"tx_timeout\":%d,", settings.tx_timeout);
+
     char json[768];
     snprintf(json, sizeof(json),
         "{\"settings\":{"
@@ -124,6 +131,7 @@ void sendSettingsData() {
         "\"min_fan_speed_temp\":%d,"
         "\"max_input_power\":%d,"
         "\"min_coeff\":%d,"
+        "%s"
         "\"autoband\":%s,"
         "\"default_band\":\"%s\"}}",
         settings.max_swr,
@@ -137,6 +145,7 @@ void sendSettingsData() {
         settings.min_fan_speed_temp,
         settings.max_input_power,
         settings.min_coeff,
+        tot,
         settings.autoband ? "true" : "false",
         settings.default_band
     );

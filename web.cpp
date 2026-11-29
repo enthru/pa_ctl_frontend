@@ -45,7 +45,7 @@ static const char ALERT_JS[] PROGMEM = R"js(
         document.body.style.overflow = 'auto';
     }
     function alertText(reason) {
-        // Same 17 keys as ALARM_TEXTS in pa_ctl.ino (the backend reason dictionary).
+        // Same 18 keys as ALARM_TEXTS in pa_ctl.ino (the backend reason dictionary).
         const map = {
             'no_output':      'Current, no output',
             'cur_sensor':     'Current sensor failed',
@@ -63,7 +63,8 @@ static const char ALERT_JS[] PROGMEM = R"js(
             'coeff':          'Low efficiency',
             'band':           'Unknown band',
             'wrong_band':     'Wrong band',
-            'unk_freq_on_tx': 'Frequency out of band'
+            'unk_freq_on_tx': 'Frequency out of band',
+            'tx_timeout':     'TX timeout'
         };
         return map[reason] || 'Unknown error';
     }
@@ -544,6 +545,8 @@ void handleSettingsPage() {
                             <input type="number" id="max_input_power" name="max_input_power" step="1" min="1" max="10" value="0"></div>
                         <div class="settings-item"><label>Min efficiency, %</label>
                             <input type="number" id="min_coeff" name="min_coeff" step="1" min="30" max="90" value="0"></div>
+                        <div class="settings-item"><label>TX timeout, s</label>
+                            <input type="number" id="tx_timeout" name="tx_timeout" step="1" min="10" max="1800" value="0"></div>
                         <div class="settings-item"><label>Max plate temp, &deg;C</label>
                             <input type="number" id="max_plate_temp" name="max_plate_temp" step="1" min="10" max="100" value="0"></div>
                         <div class="settings-item"><label>Max water temp, &deg;C</label>
@@ -620,7 +623,7 @@ void handleSettingsPage() {
             .then(data => {
                 ['max_swr','max_current','max_voltage','max_plate_temp','max_water_temp',
                 'max_pump_speed_temp','min_pump_speed_temp','max_fan_speed_temp',
-                'min_fan_speed_temp','min_coeff','max_input_power'].forEach(id => {
+                'min_fan_speed_temp','min_coeff','max_input_power','tx_timeout'].forEach(id => {
                     document.getElementById(id).value = data[id];
                 });
                 document.getElementById('protection_enabled').checked = data.protection_enabled;
@@ -692,14 +695,14 @@ void handleGetSettings() {
         "\"max_plate_temp\":%d,\"max_water_temp\":%d,"
         "\"max_pump_speed_temp\":%d,\"min_pump_speed_temp\":%d,"
         "\"max_fan_speed_temp\":%d,\"min_fan_speed_temp\":%d,"
-        "\"min_coeff\":%d,\"max_input_power\":%d,"
+        "\"min_coeff\":%d,\"max_input_power\":%d,\"tx_timeout\":%d,"
         "\"protection_enabled\":%s,\"autoband\":%s,\"default_band\":\"%s\","
         "\"debug\":%s}",
         settings.max_swr, settings.max_current, settings.max_voltage,
         settings.max_plate_temp, settings.max_water_temp,
         settings.max_pump_speed_temp, settings.min_pump_speed_temp,
         settings.max_fan_speed_temp, settings.min_fan_speed_temp,
-        settings.min_coeff, settings.max_input_power,
+        settings.min_coeff, settings.max_input_power, settings.tx_timeout,
         status.protection_enabled ? "true" : "false",
         settings.autoband ? "true" : "false",
         settings.default_band,
@@ -721,6 +724,7 @@ void handleSaveSettings() {
     if (server.hasArg("min_fan_speed_temp")) settings.min_fan_speed_temp  = server.arg("min_fan_speed_temp").toInt();
     if (server.hasArg("min_coeff"))          settings.min_coeff           = server.arg("min_coeff").toInt();
     if (server.hasArg("max_input_power"))    settings.max_input_power     = server.arg("max_input_power").toInt();
+    if (server.hasArg("tx_timeout"))         settings.tx_timeout          = server.arg("tx_timeout").toInt();
     status.protection_enabled = server.hasArg("protection_enabled");
     settings.autoband         = server.hasArg("autoband");
     if (server.hasArg("default_band")) {

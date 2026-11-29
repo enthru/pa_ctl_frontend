@@ -47,6 +47,9 @@ typedef struct {
     int min_fan_speed_temp;
     int max_input_power;
     int min_coeff;
+    // Backend TX time-out timer, seconds (10..1800). 0 = not yet read from the backend:
+    // sendSettingsData() then omits the key so the backend keeps its stored value.
+    int tx_timeout;
     bool autoband;
     char default_band[10];
 } SettingsData;
