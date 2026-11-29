@@ -45,7 +45,7 @@ static const char ALERT_JS[] PROGMEM = R"js(
         document.body.style.overflow = 'auto';
     }
     function alertText(reason) {
-        // Same 16 keys as ALARM_TEXTS in pa_ctl.ino (the backend reason dictionary).
+        // Same 17 keys as ALARM_TEXTS in pa_ctl.ino (the backend reason dictionary).
         const map = {
             'no_output':      'Current, no output',
             'cur_sensor':     'Current sensor failed',
@@ -59,6 +59,7 @@ static const char ALERT_JS[] PROGMEM = R"js(
             'plate_temp':     'Plate overheating',
             'plate_sensor':   'Plate temp sensor failed',
             'water_sensor':   'Water temp sensor failed',
+            'adc':            'ADC stopped',
             'coeff':          'Low efficiency',
             'band':           'Unknown band',
             'wrong_band':     'Wrong band',
