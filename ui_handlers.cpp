@@ -169,6 +169,10 @@ void resetPeaks(lv_event_t * /*e*/) {
     infoRefresh();
 }
 
+// Set when the TX-timeout slider on the second settings screen is moved after the
+// screen was filled from the backend (see protectionOpened / saveSettings).
+static bool txTimeoutTouched = false;
+
 void protectionOpened(lv_event_t * /*e*/) {
     LOG_INFO("Opening protection screen, requesting settings");
     if (!requestAndWaitForSettings(300)) return;
@@ -200,6 +204,26 @@ void protectionOpened(lv_event_t * /*e*/) {
 
     set_switch_state(ui_protectionSwitch, status.protection_enabled);
     dropdown_set_by_text(ui_defaultBandDropdown, settings.default_band);
+
+    // Slider is in 30 s units; the caption shows the backend's exact value (it may have
+    // been set to a non-multiple of 30 from the web UI). saveSettings() writes the slider
+    // back only if the user actually moved it, so an untouched slider never rounds it.
+    txTimeoutTouched = false;
+    if (settings.tx_timeout > 0) {
+        int v = (settings.tx_timeout + 15) / 30;
+        if (v < 1) v = 1;
+        if (v > 60) v = 60;
+        lv_slider_set_value(ui_txTimeoutSlider, v, LV_ANIM_OFF);
+        lv_label_set_text_fmt(ui_txTimeout, "TX timeout: %d s", settings.tx_timeout);
+    } else {
+        lv_label_set_text(ui_txTimeout, "TX timeout: -- s");
+    }
+}
+
+void txTimeoutChanged(lv_event_t *e) {
+    lv_obj_t *s = lv_event_get_target_obj(e);
+    txTimeoutTouched = true;
+    lv_label_set_text_fmt(ui_txTimeout, "TX timeout: %d s", (int)lv_slider_get_value(s) * 30);
 }
 
 void bandOpened(lv_event_t * /*e*/) {
@@ -256,6 +280,9 @@ void saveSettings(lv_event_t * /*e*/) {
     settings.max_fan_speed_temp  = lv_slider_get_value(ui_maxFanSpdTmpSlider);
     settings.min_fan_speed_temp  = lv_slider_get_value(ui_minFanSpdTmpSlider);
     settings.min_coeff           = lv_slider_get_value(ui_minCoeffSlider);
+    // Only a value read from the backend (> 0) is ever sent; overwrite it only if moved.
+    if (txTimeoutTouched && settings.tx_timeout > 0)
+        settings.tx_timeout      = lv_slider_get_value(ui_txTimeoutSlider) * 30;
     status.protection_enabled    = lv_obj_get_state(ui_protectionSwitch) & LV_STATE_CHECKED;
     lv_dropdown_get_selected_str(ui_defaultBandDropdown, settings.default_band, sizeof(settings.default_band));
 

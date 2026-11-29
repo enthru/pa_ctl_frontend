@@ -5,7 +5,7 @@
 
 #include "ui.h"
 
-lv_obj_t *ui_protection2 = NULL;lv_obj_t *ui_Label20 = NULL;lv_obj_t *ui_Button4 = NULL;lv_obj_t *ui_Label21 = NULL;lv_obj_t *ui_Button7 = NULL;lv_obj_t *ui_Label29 = NULL;lv_obj_t *ui_maxPumpSpdTmpSlider = NULL;lv_obj_t *ui_Label39 = NULL;lv_obj_t *ui_minPumpSpdTmpSlider = NULL;lv_obj_t *ui_Label53 = NULL;lv_obj_t *ui_maxFanSpdTmpSlider = NULL;lv_obj_t *ui_Label54 = NULL;lv_obj_t *ui_minFanSpdTmpSlider = NULL;lv_obj_t *ui_Label55 = NULL;lv_obj_t *ui_defaultBandDropdown = NULL;lv_obj_t *ui_maxPumpSpeedTmp = NULL;lv_obj_t *ui_maxFanSpeedTmp = NULL;lv_obj_t *ui_minPumpSpeedTmp = NULL;lv_obj_t *ui_minFanSpeedTmp = NULL;lv_obj_t *ui_protectionSwitch = NULL;lv_obj_t *ui_Label52 = NULL;lv_obj_t *ui_minCoeffSlider = NULL;lv_obj_t *ui_Label11 = NULL;lv_obj_t *ui_minCoeff = NULL;
+lv_obj_t *ui_protection2 = NULL;lv_obj_t *ui_Label20 = NULL;lv_obj_t *ui_Button4 = NULL;lv_obj_t *ui_Label21 = NULL;lv_obj_t *ui_Button7 = NULL;lv_obj_t *ui_Label29 = NULL;lv_obj_t *ui_maxPumpSpdTmpSlider = NULL;lv_obj_t *ui_Label39 = NULL;lv_obj_t *ui_minPumpSpdTmpSlider = NULL;lv_obj_t *ui_Label53 = NULL;lv_obj_t *ui_maxFanSpdTmpSlider = NULL;lv_obj_t *ui_Label54 = NULL;lv_obj_t *ui_minFanSpdTmpSlider = NULL;lv_obj_t *ui_Label55 = NULL;lv_obj_t *ui_defaultBandDropdown = NULL;lv_obj_t *ui_maxPumpSpeedTmp = NULL;lv_obj_t *ui_maxFanSpeedTmp = NULL;lv_obj_t *ui_minPumpSpeedTmp = NULL;lv_obj_t *ui_minFanSpeedTmp = NULL;lv_obj_t *ui_protectionSwitch = NULL;lv_obj_t *ui_Label52 = NULL;lv_obj_t *ui_minCoeffSlider = NULL;lv_obj_t *ui_Label11 = NULL;lv_obj_t *ui_minCoeff = NULL;lv_obj_t *ui_txTimeoutSlider = NULL;lv_obj_t *ui_txTimeout = NULL;
 // event funtions
 void ui_event_Button4( lv_event_t * e) {
     lv_event_code_t event_code = lv_event_get_code(e);
@@ -63,6 +63,14 @@ void ui_event_minCoeffSlider( lv_event_t * e) {
 
 if ( event_code == LV_EVENT_VALUE_CHANGED) {
       _ui_slider_set_text_value( ui_minCoeff, target, "", "");
+}
+}
+
+void ui_event_txTimeoutSlider( lv_event_t * e) {
+    lv_event_code_t event_code = lv_event_get_code(e);
+
+if ( event_code == LV_EVENT_VALUE_CHANGED) {
+      txTimeoutChanged( e );
 }
 }
 
@@ -292,6 +300,31 @@ lv_obj_set_align( ui_minCoeff, LV_ALIGN_CENTER );
 lv_label_set_text(ui_minCoeff,"XX");
 lv_obj_set_style_text_font(ui_minCoeff, &lv_font_montserrat_20, LV_PART_MAIN| LV_STATE_DEFAULT);
 
+// TX time-out timer (backend tx_timeout). Sits in the free right-hand area between the
+// efficiency slider and SAVE, right of the centred "Enable protection" caption. The value
+// is part of the caption ("TX timeout: 180 s"); slider units are 30 s (1..60 = 30..1800 s).
+ui_txTimeout = lv_label_create(ui_protection2);
+lv_obj_set_width( ui_txTimeout, LV_SIZE_CONTENT);  /// 1
+lv_obj_set_height( ui_txTimeout, LV_SIZE_CONTENT);   /// 1
+lv_obj_set_x( ui_txTimeout, 150 );
+lv_obj_set_y( ui_txTimeout, 33 );
+lv_obj_set_align( ui_txTimeout, LV_ALIGN_CENTER );
+lv_label_set_text(ui_txTimeout,"TX timeout: -- s");
+lv_obj_set_style_text_font(ui_txTimeout, &lv_font_montserrat_16, LV_PART_MAIN| LV_STATE_DEFAULT);
+
+ui_txTimeoutSlider = lv_slider_create(ui_protection2);
+lv_slider_set_range( ui_txTimeoutSlider, 1, 60);
+lv_slider_set_value( ui_txTimeoutSlider, 6, LV_ANIM_OFF);
+if (lv_slider_get_mode(ui_txTimeoutSlider)==LV_SLIDER_MODE_RANGE ) lv_slider_set_left_value( ui_txTimeoutSlider, 0, LV_ANIM_OFF);
+lv_obj_set_width( ui_txTimeoutSlider, 120);
+lv_obj_set_height( ui_txTimeoutSlider, 10);
+lv_obj_set_x( ui_txTimeoutSlider, 160 );
+lv_obj_set_y( ui_txTimeoutSlider, 56 );
+lv_obj_set_align( ui_txTimeoutSlider, LV_ALIGN_CENTER );
+
+//Compensating for LVGL9.1 draw crash with bar/slider max value when top-padding is nonzero and right-padding is 0
+if (lv_obj_get_style_pad_top(ui_txTimeoutSlider,LV_PART_MAIN) > 0) lv_obj_set_style_pad_right( ui_txTimeoutSlider, lv_obj_get_style_pad_right(ui_txTimeoutSlider,LV_PART_MAIN) + 1, LV_PART_MAIN );
+
 lv_obj_add_event_cb(ui_Button4, ui_event_Button4, LV_EVENT_ALL, NULL);
 lv_obj_add_event_cb(ui_Button7, ui_event_Button7, LV_EVENT_ALL, NULL);
 lv_obj_add_event_cb(ui_maxPumpSpdTmpSlider, ui_event_maxPumpSpdTmpSlider, LV_EVENT_ALL, NULL);
@@ -299,6 +332,7 @@ lv_obj_add_event_cb(ui_minPumpSpdTmpSlider, ui_event_minPumpSpdTmpSlider, LV_EVE
 lv_obj_add_event_cb(ui_maxFanSpdTmpSlider, ui_event_maxFanSpdTmpSlider, LV_EVENT_ALL, NULL);
 lv_obj_add_event_cb(ui_minFanSpdTmpSlider, ui_event_minFanSpdTmpSlider, LV_EVENT_ALL, NULL);
 lv_obj_add_event_cb(ui_minCoeffSlider, ui_event_minCoeffSlider, LV_EVENT_ALL, NULL);
+lv_obj_add_event_cb(ui_txTimeoutSlider, ui_event_txTimeoutSlider, LV_EVENT_ALL, NULL);
 
 }
 
@@ -331,5 +365,7 @@ ui_Label52= NULL;
 ui_minCoeffSlider= NULL;
 ui_Label11= NULL;
 ui_minCoeff= NULL;
+ui_txTimeoutSlider= NULL;
+ui_txTimeout= NULL;
 
 }

@@ -44,6 +44,9 @@ extern void ui_event_minCoeffSlider( lv_event_t * e);
 extern lv_obj_t *ui_minCoeffSlider;
 extern lv_obj_t *ui_Label11;
 extern lv_obj_t *ui_minCoeff;
+extern void ui_event_txTimeoutSlider( lv_event_t * e);
+extern lv_obj_t *ui_txTimeoutSlider;
+extern lv_obj_t *ui_txTimeout;
 // CUSTOM VARIABLES
 
 #ifdef __cplusplus
