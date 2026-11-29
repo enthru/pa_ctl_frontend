@@ -121,7 +121,8 @@ static String pageHead(const char* title, const char* path) {
 // ─── /events ─────────────────────────────────────────────────────────────────
 
 void handleEvents() {
-    char r[192];
+    // 256: error_message can be a ~65-char save-failure text on top of a 20-char reason.
+    char r[256];
     snprintf(r, sizeof(r),
         "{\"alarm_active\":%s,\"alert_reason\":\"%s\",\"has_error\":%s,\"error_message\":\"%s\"}",
         status.alarm ? "true" : "false",

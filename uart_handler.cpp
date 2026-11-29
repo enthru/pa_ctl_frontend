@@ -91,6 +91,40 @@ static bool parseAckResponse(const char* json, ResponseType expectedResponse) {
     return false;
 }
 
+// A settings/calibration save the backend refused or could not complete:
+//   {"error":"busy_tx"} — armed or keyed, FLASH erase forbidden;
+//   {"error":"flash"}   — erase/program/verify failed; the new values are live in the
+//                         backend's RAM but will NOT survive a reset.
+// Both are final answers, not lost packets: retrying would re-erase the FLASH sector
+// (busy_tx just repeats the refusal), so stop waiting and tell the user.
+static bool handleSaveError(const char* json) {
+    if (waitingForResponse != RESPONSE_SETTINGS_SEND &&
+        waitingForResponse != RESPONSE_CALIBRATION_SEND) return false;
+    if (strstr(json, "\"error\":") == NULL) return false;
+
+    const char* what = (waitingForResponse == RESPONSE_SETTINGS_SEND) ? "Settings" : "Calibration";
+    String msg;
+    if (strstr(json, "\"error\":\"flash\"") != NULL) {
+        msg = String(what) + " NOT saved: flash write failed (active until reset)";
+    } else if (strstr(json, "\"error\":\"busy_tx\"") != NULL) {
+        msg = String(what) + " NOT saved: amplifier enabled / transmitting";
+    } else {
+        msg = String(what) + " NOT saved: backend error";   // never echo raw JSON: it ends up inside /events JSON
+    }
+    LOG_WARN("%s", msg.c_str());
+
+    webErrorMessage = msg;
+    hasWebError     = true;
+    lv_label_set_text(ui_alertReason, msg.c_str());
+    lv_scr_load(ui_warning);
+    // Same as the max-retries path: keep loop()'s alarm-return logic from wiping it.
+    warningDismissed = true;
+
+    waitingForResponse = RESPONSE_NONE;
+    responseRetryCount = 0;
+    return true;
+}
+
 // ─── Send functions ───────────────────────────────────────────────────────────
 
 void sendStatusRequest() {
@@ -529,6 +563,11 @@ void handleUARTData() {
                 if (waitingForResponse != RESPONSE_NONE) {
                     if (parseAckResponse(receivedData, waitingForResponse)) {
                         processAckResponse(waitingForResponse);
+                        dataIndex = 0;
+                        receivedData[0] = 0;
+                        continue;
+                    }
+                    if (handleSaveError(receivedData)) {
                         dataIndex = 0;
                         receivedData[0] = 0;
                         continue;
