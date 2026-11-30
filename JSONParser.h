@@ -81,7 +81,10 @@ typedef struct {
     bool auto_pwm_pump;
     bool auto_pwm_fan;
     bool state;
-    bool alarm;
+    // One-shot operator alarm reset: sent as "alarm_reset":true only while set, cleared when
+    // the backend acks the state packet (or the send gives up). The backend ignores a plain
+    // "alarm" key, so an ordinary state packet can no longer clear an alarm.
+    bool alarm_reset;
 } StateData;
 
 int parseStatusJson(char* jsonString);

@@ -263,7 +263,7 @@ void resetAlert(lv_event_t *e) {
     lv_obj_remove_flag(btn, LV_OBJ_FLAG_CLICKABLE);
 
     if (status.alarm) {
-        state.alarm  = false;  status.alarm  = false;
+        state.alarm_reset = true;  status.alarm = false;
         status.ptt   = false;  state.ptt     = false;
         state.state  = false;  status.state  = false;
         sendStateData();

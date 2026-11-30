@@ -215,7 +215,7 @@ void sendStateData(bool trackResponse) {
     char temp[10];
 
     strcpy(json, "{\"state\":{");
-    strcat(json, "\"alarm\":"); strcat(json, state.alarm  ? "true" : "false"); strcat(json, ",");
+    if (state.alarm_reset) strcat(json, "\"alarm_reset\":true,");
     strcat(json, "\"enabled\":"); strcat(json, state.state ? "true" : "false"); strcat(json, ",");
     strcat(json, "\"protection_enabled\":"); strcat(json, status.protection_enabled ? "true" : "false"); strcat(json, ",");
     strcat(json, "\"debug\":"); strcat(json, status.debug ? "true" : "false"); strcat(json, ",");
@@ -564,8 +564,11 @@ static void processCalibrationData() {
     }
 }
 
-static void processAckResponse(ResponseType /*expectedResponse*/) {
+static void processAckResponse(ResponseType expectedResponse) {
     LOG_TRACE("Received ACK confirmation");
+    // The reset request has been delivered; later state packets must not repeat it (a
+    // stale flag would clear the NEXT alarm with the next band change / Enable).
+    if (expectedResponse == RESPONSE_STATE_SEND) state.alarm_reset = false;
     waitingForResponse = RESPONSE_NONE;
     responseRetryCount = 0;
 }
@@ -666,6 +669,7 @@ void handleResponseRetry() {
                 // the user acknowledges it or a real alarm supersedes it.
                 warningDismissed = true;
             }
+            if (waitingForResponse == RESPONSE_STATE_SEND) state.alarm_reset = false;   // see processAckResponse
             waitingForResponse = RESPONSE_NONE;
             responseRetryCount = 0;
         }

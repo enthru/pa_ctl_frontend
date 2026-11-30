@@ -138,7 +138,7 @@ void handleEvents() {
 // ─── /resetalert, /reseterror ─────────────────────────────────────────────────
 
 void handleResetAlert() {
-    state.alarm  = false; status.alarm = false;
+    state.alarm_reset = true; status.alarm = false;
     status.ptt   = false; state.ptt    = false;
     state.state  = false; status.state = false;
     sendStateData();
