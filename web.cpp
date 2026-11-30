@@ -247,7 +247,9 @@ void handleRoot() {
         function setGauge(id, title, v, min, max, text, unit, cls, limAt) {
             const el = $(id), f = Math.max(0, Math.min(1, (v - min) / (max - min)));
             const p = el.querySelector('.g-val');
-            p.setAttribute('stroke-dasharray', (f * 100).toFixed(1) + ' 100');
+            // gPwr's arc is driven by smoothTick() (ballistics); setting it here too would
+            // snap it to the raw frame value for one frame.
+            if (id !== 'gPwr') p.setAttribute('stroke-dasharray', (f * 100).toFixed(1) + ' 100');
             p.setAttribute('class', 'g-val ' + (cls || ''));
             el.querySelector('.g-num').textContent  = text;
             el.querySelector('.g-unit').textContent = unit;
@@ -365,10 +367,32 @@ void handleRoot() {
             }
         }
 
+        // Power-arc ballistics (same as the panel's meter.cpp). /status carries the backend's
+        // PEP per ~450 ms frame, so on SSB the arc would jump at ~2 Hz; a ~30 fps loop moves
+        // only the arc with fast attack / slow release. Every number (and every other
+        // gauge/bar) stays on the raw frame via render() — gliding numbers are unreadable.
+        // Debug mode (raw detector volts) is not smoothed.
+        const TAU_ATK = 40, TAU_REL = 700;
+        let raw = null, smFwd = null, smT = 0, lastFrame = 0;
+        function smoothTick(t) {
+            requestAnimationFrame(smoothTick);
+            if (!raw || t - lastFrame < 33) return;
+            const dt = Math.min(500, t - (smT || t)); smT = lastFrame = t;
+            const x = raw.fwd || 0, dbg = !!raw.debug;
+            if (dbg || smFwd === null) smFwd = x;
+            else {
+                smFwd += (x - smFwd) * (1 - Math.exp(-dt / (x > smFwd ? TAU_ATK : TAU_REL)));
+                if (Math.abs(x - smFwd) < 0.5) smFwd = x;
+            }
+            const f = Math.max(0, Math.min(1, smFwd / (dbg ? 3.3 : 1200)));
+            $('gPwr').querySelector('.g-val').setAttribute('stroke-dasharray', (f * 100).toFixed(1) + ' 100');
+        }
+        requestAnimationFrame(smoothTick);
+
         let lastOk = 0;
         function updateStatus() {
             fetch('/status').then(r => r.ok ? r.json() : null)
-            .then(d => { if (d) { lastOk = Date.now(); render(d); } })
+            .then(d => { if (d) { lastOk = Date.now(); raw = d; render(d); } })
             .catch(() => {});
         }
         // /status answers 503 while a UART exchange is pending, so only a sustained gap
@@ -934,6 +958,7 @@ h1 { font-size: 1.3em; margin: 4px 0 16px; }
 .gauge svg { width: 100%; display: block; }
 .g-track { fill: none; stroke: var(--card2); stroke-width: 10; }
 .g-val { fill: none; stroke: var(--ok); stroke-width: 10; transition: stroke-dasharray .4s ease, stroke .3s; }
+#gPwr .g-val { transition: stroke .3s; }   /* driven at ~30 fps by smoothTick() */
 .g-val.acc { stroke: var(--acc); }
 .g-val.tx { stroke: var(--tx); }
 .g-val.warn { stroke: var(--warn); }

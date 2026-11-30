@@ -1,4 +1,5 @@
 #include "ui_handlers.h"
+#include "meter.h"
 #include "uart_handler.h"
 #include "wifi_manager.h"
 
@@ -430,53 +431,53 @@ void updateGauges(bool force) {
     static int lDbg = -1;
     if ((int)dbg != lDbg) { lDbg = dbg; lPwr = lSwr = lWat = lPlt = lCur = lVol = lCoe = -1; sSwr = -1; }
 
+    // The arc glides with the smoothed meter.fwd (repainted at ~30 Hz); the number below
+    // it stays on the raw frame value — a number that glides is unreadable.
+    lv_arc_set_value(ui_gPwr, (int)(dbg ? meter.fwd * (1200.0f / 3.3f) : meter.fwd));
     if (status.fwd != lPwr) {
         lPwr = status.fwd;
         if (dbg) {
-            // Arc spans 0..1200 W; rescale to the ADC's 0..3.3 V full scale.
-            lv_arc_set_value(ui_gPwr, (int)(status.fwd * (1200.0f / 3.3f)));
             snprintf(b, sizeof(b), "%.3f", status.fwd);
         } else {
-            lv_arc_set_value(ui_gPwr, (int)status.fwd);
             snprintf(b, sizeof(b), "%.0f", status.fwd);
         }
-        lv_label_set_text(ui_gPwrVal, b);
-        lv_label_set_text(ui_gPwrUnit, dbg ? "V" : "W");
+        labelSetIfChanged(ui_gPwrVal, b);
+        labelSetIfChanged(ui_gPwrUnit, dbg ? "V" : "W");
     }
     if (status.swr != lSwr) {
         lSwr = status.swr;
-        if (dbg) { lv_label_set_text(ui_gSwrVal, "--"); }
-        else { snprintf(b, sizeof(b), "%.2f", status.swr); lv_label_set_text(ui_gSwrVal, b); }
+        if (dbg) { labelSetIfChanged(ui_gSwrVal, "--"); }
+        else { snprintf(b, sizeof(b), "%.2f", status.swr); labelSetIfChanged(ui_gSwrVal, b); }
     }
     colorArc(ui_gSwrVal, &sSwr, dbg ? 0.0f : status.swr, 0.8f * settings.max_swr, settings.max_swr, true);
     if (status.water_temp != lWat) {
         lWat = status.water_temp;
         lv_arc_set_value(ui_gWater, (int)status.water_temp);
-        snprintf(b, sizeof(b), "%.0f", status.water_temp); lv_label_set_text(ui_gWaterVal, b);
+        snprintf(b, sizeof(b), "%.0f", status.water_temp); labelSetIfChanged(ui_gWaterVal, b);
     }
     colorArc(ui_gWater, &sWat, status.water_temp, 0.9f * settings.max_water_temp, settings.max_water_temp);
     if (status.plate_temp != lPlt) {
         lPlt = status.plate_temp;
         lv_arc_set_value(ui_gPlate, (int)status.plate_temp);
-        snprintf(b, sizeof(b), "%.0f", status.plate_temp); lv_label_set_text(ui_gPlateVal, b);
+        snprintf(b, sizeof(b), "%.0f", status.plate_temp); labelSetIfChanged(ui_gPlateVal, b);
     }
     colorArc(ui_gPlate, &sPlt, status.plate_temp, 0.9f * settings.max_plate_temp, settings.max_plate_temp);
     if (status.current != lCur) {
         lCur = status.current;
         if (dbg) { snprintf(b, sizeof(b), "%.3f V", status.current); }
         else     { snprintf(b, sizeof(b), "%.1f A", status.current); }
-        lv_label_set_text(ui_gCur, b);
+        labelSetIfChanged(ui_gCur, b);
     }
     if (status.voltage != lVol) {
         lVol = status.voltage;
         if (dbg) { snprintf(b, sizeof(b), "%.3f V", status.voltage); }
         else     { snprintf(b, sizeof(b), "%.1f V", status.voltage); }
-        lv_label_set_text(ui_gVol, b);
+        labelSetIfChanged(ui_gVol, b);
     }
     if (status.coeff != lCoe) {
         lCoe = status.coeff;
-        if (dbg) { lv_label_set_text(ui_gCoeff, "--"); }
-        else { snprintf(b, sizeof(b), "%.0f %%", status.coeff); lv_label_set_text(ui_gCoeff, b); }
+        if (dbg) { labelSetIfChanged(ui_gCoeff, "--"); }
+        else { snprintf(b, sizeof(b), "%.0f %%", status.coeff); labelSetIfChanged(ui_gCoeff, b); }
     }
 }
 

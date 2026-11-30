@@ -1,5 +1,9 @@
 #include "uart_handler.h"
 #include "ui_handlers.h"   // set_switch_state
+#include "meter.h"
+
+// Live-screen repaint period (the bar/arc ballistics run at this rate).
+#define LIVE_REFRESH_MS 33
 
 // Owned by pa_ctl.ino. loop() auto-returns from ui_warning to ui_main only for
 // alarm-driven warnings (it checks !warningDismissed). The comms-error screen
@@ -8,6 +12,7 @@ extern bool warningDismissed;
 
 // ─── Forward declarations of data processors ─────────────────────────────────
 static void processParsedData();
+static void refreshLive();
 static void processSettingsData();
 static void processCalibrationData();
 static void processAckResponse(ResponseType expectedResponse);
@@ -385,6 +390,18 @@ static void processParsedData() {
     static unsigned long lastSpark = 0;
     if (nowMs - lastSpark >= 1000) { lastSpark = nowMs; pushSparklines(); }
 
+    static lv_timer_t* liveTimer = nullptr;
+    if (!liveTimer) liveTimer = lv_timer_create([](lv_timer_t*) { refreshLive(); }, LIVE_REFRESH_MS, nullptr);
+}
+
+// Repaint the live screens. Runs from a ~30 Hz LVGL timer so the power bar can follow the
+// smoothed meter.fwd (meter.h) between ~2 Hz status frames. Every NUMBER stays on the raw
+// frame value: numbers re-rendered at 30 Hz while a value glides are unreadable (tried).
+// Labels are cached, so they still change only when a frame changes them.
+static void refreshLive() {
+    meterUpdate();
+    unsigned long nowMs = millis();
+
     // No per-frame dump here: status frames arrive several times a second and
     // dumping every one would flood serial and stall this hot path. Enable
     // LOG_LEVEL 3 and inspect the raw "RX:" trace line instead if you need it.
@@ -411,10 +428,10 @@ static void processParsedData() {
         if (dbg) {
             snprintf(buf, sizeof(buf), "%.4fV", status.fwd);    labelSetCached(ui_pwrTxt, cPwr, buf);
             // Bar spans 0..1200 W normally; rescale to the ADC's 0..3.3 V full scale.
-            lv_bar_set_value(ui_pwrBar, int(status.fwd * (1200.0f / 3.3f)), LV_ANIM_ON);
+            lv_bar_set_value(ui_pwrBar, int(meter.fwd * (1200.0f / 3.3f)), LV_ANIM_OFF);
         } else {
             snprintf(buf, sizeof(buf), "%.2fW", status.fwd);    labelSetCached(ui_pwrTxt, cPwr, buf);
-            lv_bar_set_value(ui_pwrBar, int(status.fwd), LV_ANIM_ON);
+            lv_bar_set_value(ui_pwrBar, int(meter.fwd), LV_ANIM_OFF);
         }
 
         // Peak-hold: remember the highest forward power seen in the last
