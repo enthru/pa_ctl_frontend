@@ -33,6 +33,9 @@ typedef struct {
     // rsrv carries the otherwise-unused reserve channel. swr/coeff read 0 — they are
     // derived and have no ADC input of their own. Temperatures are unaffected (DS18B20).
     bool debug;
+    // Bands enabled on the backend (bit b = CAL_BAND_NAMES[b]); 0 = not yet received.
+    // A disabled band cannot be selected and is never chosen by autoband.
+    int bands;
 } StatusData;
 
 typedef struct {
@@ -71,6 +74,9 @@ typedef struct {
     float rsrv_coeff;
     float acs_zero;
     float acs_sens;
+    // Enabled-band mask, same bits as StatusData.bands. 0 = not read yet: then
+    // sendCalibrationData() omits the key and the backend keeps its stored mask.
+    int band_mask;
 } CalibrationData;
 
 typedef struct {

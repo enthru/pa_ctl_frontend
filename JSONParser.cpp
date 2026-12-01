@@ -102,6 +102,7 @@ static void statusPair(const char* k, const char* v) {
     else if (!strcmp(k, "auto_pwm_fan"))       status.auto_pwm_fan       = !strcmp(v, "true");
     else if (!strcmp(k, "protection_enabled")) status.protection_enabled = !strcmp(v, "true");
     else if (!strcmp(k, "debug"))              status.debug              = !strcmp(v, "true");
+    else if (!strcmp(k, "bands"))              status.bands              = atoi(v);
     else if (!strcmp(k, "alert_reason")) {
         strncpy(status.alert_reason, v, sizeof(status.alert_reason) - 1);
         status.alert_reason[sizeof(status.alert_reason) - 1] = '\0';
@@ -113,7 +114,7 @@ static void statusPair(const char* k, const char* v) {
 }
 
 int parseStatusJson(char* jsonString) {
-    char statusObj[512];
+    char statusObj[640];   // worst case (debug + fsrch) is ~500
     if (!extractObject(jsonString, "\"status\":", statusObj, sizeof(statusObj))) {
         return 0;
     }
@@ -153,6 +154,7 @@ static void calibrationPair(const char* k, const char* v) {
     else if (!strcmp(k, "rsrv_coeff"))      calibration.rsrv_coeff      = atof(v);
     else if (!strcmp(k, "acs_zero"))        calibration.acs_zero        = atof(v);
     else if (!strcmp(k, "acs_sens"))        calibration.acs_sens        = atof(v);
+    else if (!strcmp(k, "band_mask"))       calibration.band_mask       = atoi(v);
 }
 
 int parseCalibrationJson(char* jsonString) {

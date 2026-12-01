@@ -17,6 +17,7 @@ void handleSaveCalibration();
 void handleSetBand();
 void handleSetState();
 void handleSetDebug();
+void handleSetProtection();
 void handleEvents();
 void handleResetAlert();
 void handleResetError();

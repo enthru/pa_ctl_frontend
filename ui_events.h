@@ -24,6 +24,7 @@ void resetAlert(lv_event_t * e);
 void saveSettings(lv_event_t * e);
 void txTimeoutChanged(lv_event_t * e);
 void swrMinPowerChanged(lv_event_t * e);
+void toggleProtection(lv_event_t * e);
 
 #ifdef __cplusplus
 } /*extern "C"*/

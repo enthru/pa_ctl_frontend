@@ -333,6 +333,7 @@ lv_obj_add_event_cb(ui_maxFanSpdTmpSlider, ui_event_maxFanSpdTmpSlider, LV_EVENT
 lv_obj_add_event_cb(ui_minFanSpdTmpSlider, ui_event_minFanSpdTmpSlider, LV_EVENT_ALL, NULL);
 lv_obj_add_event_cb(ui_minCoeffSlider, ui_event_minCoeffSlider, LV_EVENT_ALL, NULL);
 lv_obj_add_event_cb(ui_txTimeoutSlider, ui_event_txTimeoutSlider, LV_EVENT_ALL, NULL);
+lv_obj_add_event_cb(ui_protectionSwitch, toggleProtection, LV_EVENT_VALUE_CHANGED, NULL);
 
 }
 

@@ -11,6 +11,12 @@ void sendStateData(bool trackResponse = true);
 // Pushes ONLY the debug flag. Unlike sendStateData() this touches no other key, so it
 // is safe to send while keyed — see the comment on the definition.
 void sendDebugState();
+// Pushes ONLY protection_enabled (same narrow-packet reasoning as sendDebugState). Switching
+// protection ON is allowed while keyed; the caller refuses OFF while transmitting (the
+// backend refuses it too).
+void sendProtectionState(bool on);
+// Band enabled on the backend (from the telemetry "bands" mask). Unknown mask -> true.
+bool bandAllowed(const char* band);
 void sendCalibrationCommand();
 void sendCalibrationData();
 

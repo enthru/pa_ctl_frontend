@@ -27,6 +27,7 @@ void resetAlert(lv_event_t *e);
 void settingsNext(lv_event_t *e);
 void saveSettings(lv_event_t *e);
 void toggleAutoBand(lv_event_t *e);
+void toggleProtection(lv_event_t *e);   // applies at once; ON allowed while keyed
 
 // ─── Control event handlers ───────────────────────────────────────────────────
 void set_band(lv_event_t *e);

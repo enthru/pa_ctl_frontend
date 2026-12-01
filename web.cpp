@@ -45,7 +45,7 @@ static const char ALERT_JS[] PROGMEM = R"js(
         document.body.style.overflow = 'auto';
     }
     function alertText(reason) {
-        // Same 18 keys as ALARM_TEXTS in pa_ctl.ino (the backend reason dictionary).
+        // Same 19 keys as ALARM_TEXTS in pa_ctl.ino (the backend reason dictionary).
         const map = {
             'no_output':      'Current, no output',
             'cur_sensor':     'Current sensor failed',
@@ -64,6 +64,7 @@ static const char ALERT_JS[] PROGMEM = R"js(
             'band':           'Unknown band',
             'wrong_band':     'Wrong band',
             'unk_freq_on_tx': 'Frequency out of band',
+            'band_off':       'Band disabled',
             'tx_timeout':     'TX timeout'
         };
         return map[reason] || 'Unknown error';
@@ -440,7 +441,8 @@ void handleStatus() {
         "\"voltage\":%.4f,\"current\":%.4f,\"rsrv\":%.4f,"
         "\"water_temp\":%.1f,\"plate_temp\":%.1f,\"coeff\":%.1f,"
         "\"ptt\":%s,\"state\":%s,\"alarm\":%s,\"pwm_pump\":%d,\"pwm_cooler\":%d,"
-        "\"protection_enabled\":%s,\"debug\":%s,\"alert_reason\":\"%s\",\"band\":\"%s\"}",
+        "\"protection_enabled\":%s,\"debug\":%s,\"alert_reason\":\"%s\",\"band\":\"%s\","
+        "\"bands\":%d}",
         status.fwd, status.ref, status.trxfwd, status.swr,
         status.voltage, status.current, status.rsrv,
         status.water_temp, status.plate_temp, status.coeff,
@@ -448,7 +450,7 @@ void handleStatus() {
         status.alarm ? "true" : "false", status.pwm_pump, status.pwm_cooler,
         status.protection_enabled ? "true" : "false",
         status.debug ? "true" : "false",
-        status.alert_reason, status.band);
+        status.alert_reason, status.band, status.bands);
     server.send(200, "application/json", r);
 }
 
@@ -479,6 +481,7 @@ void handleBandPage() {
     )rawliteral");
     server.sendContent_P(ALERT_JS);
     server.sendContent_P(R"rawliteral(
+        const CAL_ORDER = ['160m','80m','60m','40m','30m','20m','17m','15m','12m','10m','6m'];
         function setBand(band) {
             const msg = document.getElementById('message');
             fetch('/setband', { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:'band='+band })
@@ -491,8 +494,12 @@ void handleBandPage() {
         }
         document.addEventListener('DOMContentLoaded', () => {
             fetch('/status').then(r => r.json()).then(data => {
-                document.querySelectorAll('.band-btn').forEach(btn =>
-                    btn.classList.toggle('on', btn.textContent.trim() === data.band));
+                document.querySelectorAll('.band-btn').forEach(btn => {
+                    const i = CAL_ORDER.indexOf(btn.textContent.trim());
+                    btn.classList.toggle('on', btn.textContent.trim() === data.band);
+                    // Disabled on the calibration page: greyed out and not clickable.
+                    btn.disabled = data.bands > 0 && i >= 0 && !((data.bands >> i) & 1);
+                });
             }).catch(console.error);
         });
     </script>
@@ -508,6 +515,7 @@ void handleSetBand() {
     if (!server.hasArg("band")) { server.send(400, "text/plain", "Missing band parameter"); return; }
     if (backendBusy() || isTransmitting()) { server.send(409, "text/plain", "Backend busy or transmitting"); return; }
     String band = server.arg("band");
+    if (!bandAllowed(band.c_str())) { server.send(409, "text/plain", "Band disabled"); return; }
     memset(state.band,  0, sizeof(state.band));
     memset(status.band, 0, sizeof(status.band));
     strncpy(state.band,  band.c_str(), sizeof(state.band)  - 1);
@@ -548,6 +556,22 @@ void handleSetDebug() {
     server.send(200, "text/plain", "OK");
 }
 
+// ─── /setprotection ───────────────────────────────────────────────────────────
+
+void handleSetProtection() {
+    if (!server.hasArg("on")) { server.send(400, "text/plain", "Missing on parameter"); return; }
+    bool on = (server.arg("on") == "true");
+    // Switching ON is allowed in any state, also while transmitting: it only adds checks
+    // (the backend starts them from clean counters). OFF is refused while keyed — the
+    // backend refuses it as well. Narrow packet, so enabled/ptt/band are not re-asserted.
+    if (backendBusy()) { server.send(409, "text/plain", "Backend busy"); return; }
+    if (!on && isTransmitting()) { server.send(409, "text/plain", "Transmitting"); return; }
+    status.protection_enabled = on;
+    LOG_INFO("Protection set to %s via web", on ? "ON" : "OFF");
+    sendProtectionState(on);
+    server.send(200, "text/plain", "OK");
+}
+
 // ─── /settings ────────────────────────────────────────────────────────────────
 
 void handleSettingsPage() {
@@ -581,10 +605,11 @@ void handleSettingsPage() {
                     </div>
                     <div class="settings-item row"><label>Protection enabled</label>
                         <div class="toggle-switch">
-                            <input type="checkbox" id="protection_enabled" name="protection_enabled" class="toggle-input">
+                            <input type="checkbox" id="protection_enabled" class="toggle-input">
                             <label for="protection_enabled" class="toggle-label"></label>
                         </div>
                     </div>
+                    <small id="protMsg">Applies immediately. Can be switched on at any time, also while transmitting; off only when not keyed.</small>
                 </section>
                 <section class="card"><h2>Cooling curves</h2>
                     <p class="hint">PWM ramps from minimum at the lower temperature to full at the upper one.</p>
@@ -658,7 +683,10 @@ void handleSettingsPage() {
                 document.getElementById('debug').checked = data.debug;
                 const sel = document.getElementById('default_band');
                 for (let i = 0; i < sel.options.length; i++) {
-                    if (sel.options[i].value === data.default_band) { sel.selectedIndex = i; break; }
+                    // Option order = backend band order; bands disabled on the calibration
+                    // page cannot be the default (the backend refuses them).
+                    sel.options[i].disabled = data.bands > 0 && !((data.bands >> i) & 1);
+                    if (sel.options[i].value === data.default_band) sel.selectedIndex = i;
                 }
                 msg.textContent = '';
             })
@@ -696,6 +724,25 @@ void handleSettingsPage() {
                 msg.textContent = 'Backend busy, try again.';
             });
         });
+        // Protection is not part of the settings form either: it applies the moment it is
+        // switched (also while transmitting, when the settings save is refused).
+        document.getElementById('protection_enabled').addEventListener('change', function() {
+            const box = this;
+            const msg = document.getElementById('protMsg');
+            fetch('/setprotection', { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
+                body:'on=' + box.checked })
+            .then(r => {
+                if (!r.ok) return r.text().then(t => { throw new Error(t); });
+                msg.style.color = 'var(--ok)';
+                msg.textContent = box.checked ? 'Protection ON.' : 'Protection OFF.';
+            })
+            .catch(e => {
+                box.checked = !box.checked;
+                msg.style.color = 'var(--bad)';
+                msg.textContent = (e.message === 'Transmitting') ? 'Cannot switch protection off while transmitting.'
+                                                                  : 'Backend busy, try again.';
+            });
+        });
         document.addEventListener('DOMContentLoaded', () => loadSettings(1));
         document.getElementById('settingsForm').addEventListener('submit', () => {
             document.getElementById('message').style.color = 'var(--ok)';
@@ -724,7 +771,7 @@ void handleGetSettings() {
         "\"max_fan_speed_temp\":%d,\"min_fan_speed_temp\":%d,"
         "\"min_coeff\":%d,\"max_input_power\":%d,\"tx_timeout\":%d,\"swr_min_power\":%d,"
         "\"protection_enabled\":%s,\"autoband\":%s,\"default_band\":\"%s\","
-        "\"debug\":%s}",
+        "\"debug\":%s,\"bands\":%d}",
         settings.max_swr, settings.max_current, settings.max_voltage,
         settings.max_plate_temp, settings.max_water_temp,
         settings.max_pump_speed_temp, settings.min_pump_speed_temp,
@@ -733,7 +780,8 @@ void handleGetSettings() {
         status.protection_enabled ? "true" : "false",
         settings.autoband ? "true" : "false",
         settings.default_band,
-        status.debug ? "true" : "false");
+        status.debug ? "true" : "false",
+        status.bands);
     server.send(200, "application/json", r);
 }
 
@@ -753,7 +801,7 @@ void handleSaveSettings() {
     if (server.hasArg("max_input_power"))    settings.max_input_power     = server.arg("max_input_power").toInt();
     if (server.hasArg("tx_timeout"))         settings.tx_timeout          = server.arg("tx_timeout").toInt();
     if (server.hasArg("swr_min_power"))      settings.swr_min_power       = server.arg("swr_min_power").toInt();
-    status.protection_enabled = server.hasArg("protection_enabled");
+    // protection_enabled is not in the form any more (it applies itself via /setprotection).
     settings.autoband         = server.hasArg("autoband");
     if (server.hasArg("default_band")) {
         String b = server.arg("default_band");
@@ -783,9 +831,11 @@ void handleCalibrationPage() {
             <div class="form-grid">
                 <section class="card wide"><h2>Power detectors, per band</h2>
                     <table class="bandcal">
-                        <thead><tr><th>Band</th><th>FWD</th><th>REV</th><th>Input FWD</th></tr></thead>
+                        <thead><tr><th>Band</th><th>On</th><th>FWD</th><th>REV</th><th>Input FWD</th></tr></thead>
                         <tbody id="bandcalBody"></tbody>
                     </table>
+                    <input type="hidden" id="band_mask" name="band_mask" value="">
+                    <p class="hint">Unchecked bands are never selected &mdash; neither by hand nor by autoband. Keying on one raises the &ldquo;Band disabled&rdquo; alarm and the PA stays off.</p>
                 </section>
                 <section class="card"><h2>Supply &amp; sensors</h2>
                     <div class="fields">
@@ -823,6 +873,11 @@ void handleCalibrationPage() {
                 const th = document.createElement('th');
                 th.textContent = b;
                 tr.appendChild(th);
+                const tdOn = document.createElement('td');
+                const cb = document.createElement('input');
+                cb.type = 'checkbox'; cb.className = 'band-on'; cb.id = b + '_on'; cb.checked = true;
+                tdOn.appendChild(cb);
+                tr.appendChild(tdOn);
                 CAL_KINDS.forEach(k => {
                     const td = document.createElement('td');
                     const inp = document.createElement('input');
@@ -849,6 +904,12 @@ void handleCalibrationPage() {
                 const ids = ['voltage_coeff','current_coeff','rsrv_coeff','acs_zero','acs_sens'];
                 CAL_BANDS.forEach(b => CAL_KINDS.forEach(k => ids.push(b + '_' + k)));
                 ids.forEach(id => { if (data[id] !== undefined) document.getElementById(id).value = data[id]; });
+                // The mask is only sent back once it has been read (hidden field stays empty
+                // otherwise, and the backend then keeps its stored value).
+                if (data.band_mask > 0) {
+                    CAL_BANDS.forEach((b, i) => document.getElementById(b + '_on').checked = !!((data.band_mask >> i) & 1));
+                    document.getElementById('band_mask').value = data.band_mask;
+                }
                 msg.textContent = '';
             })
             .catch(e => {
@@ -866,9 +927,22 @@ void handleCalibrationPage() {
             });
         }
         document.addEventListener('DOMContentLoaded', () => loadCalibration(1));
-        document.getElementById('calibrationForm').addEventListener('submit', () => {
-            document.getElementById('message').style.color = 'var(--ok)';
-            document.getElementById('message').textContent = 'Saving calibration...';
+        document.getElementById('calibrationForm').addEventListener('submit', (ev) => {
+            const msg = document.getElementById('message');
+            const mf = document.getElementById('band_mask');
+            if (mf.value !== '') {
+                let m = 0;
+                CAL_BANDS.forEach((b, i) => { if (document.getElementById(b + '_on').checked) m |= (1 << i); });
+                if (m === 0) {
+                    ev.preventDefault();
+                    msg.style.color = 'var(--bad)';
+                    msg.textContent = 'At least one band must stay enabled.';
+                    return;
+                }
+                mf.value = m;
+            }
+            msg.style.color = 'var(--ok)';
+            msg.textContent = 'Saving calibration...';
         });
     </script>
     )rawliteral");
@@ -885,9 +959,9 @@ void handleGetCalibration() {
     char r[1024];
     int n = snprintf(r, sizeof(r),
         "{\"voltage_coeff\":%.4f,\"current_coeff\":%.4f,\"rsrv_coeff\":%.4f,"
-        "\"acs_zero\":%.4f,\"acs_sens\":%.4f",
+        "\"acs_zero\":%.4f,\"acs_sens\":%.4f,\"band_mask\":%d",
         calibration.voltage_coeff,  calibration.current_coeff,  calibration.rsrv_coeff,
-        calibration.acs_zero,       calibration.acs_sens);
+        calibration.acs_zero,       calibration.acs_sens,       calibration.band_mask);
     for (int b = 0; b < CAL_BAND_COUNT && n > 0 && n < (int)sizeof(r); b++) {
         n += snprintf(r + n, sizeof(r) - n,
             ",\"%s_fwd\":%.4f,\"%s_rev\":%.4f,\"%s_ifwd\":%.4f",
@@ -917,6 +991,10 @@ void handleSaveCalibration() {
     if (server.hasArg("rsrv_coeff"))     calibration.rsrv_coeff     = server.arg("rsrv_coeff").toFloat();
     if (server.hasArg("acs_zero"))       calibration.acs_zero       = server.arg("acs_zero").toFloat();
     if (server.hasArg("acs_sens"))       calibration.acs_sens       = server.arg("acs_sens").toFloat();
+    if (server.hasArg("band_mask")) {
+        long m = server.arg("band_mask").toInt();
+        if (m > 0 && m <= 0x7FF) calibration.band_mask = (int)m;   // empty / 0 -> keep
+    }
     sendCalibrationData();
     server.sendHeader("Location", "/"); server.send(303);
 }
@@ -1003,6 +1081,7 @@ body.debug-on .stat b { font-family: ui-monospace, Menlo, monospace; }
 .bandcal { width: 100%; border-collapse: collapse; }
 .bandcal th { color: var(--mut); font-size: .85em; font-weight: 500; text-align: left; padding: 4px 6px; }
 .bandcal td { padding: 3px 6px; }
+.bandcal input.band-on { width: 18px; height: 18px; accent-color: var(--ok); }
 .bandcal input { width: 100%; padding: 6px 8px; background: var(--card2); color: var(--txt); border: 1px solid var(--line); border-radius: 8px; font-size: 1em; font-variant-numeric: tabular-nums; }
 .bandcal input:focus { outline: none; border-color: var(--acc); }
 .settings-item input:focus, .settings-item select:focus { outline: none; border-color: var(--acc); box-shadow: 0 0 0 2px rgba(61,139,253,.25); }
@@ -1026,6 +1105,7 @@ button { font: inherit; }
 .band-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .band-btn { padding: 22px 10px; font-size: 1.25em; font-weight: 700; background: var(--card); color: var(--txt); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; transition: border-color .2s, background .2s; }
 .band-btn:hover { border-color: var(--acc); }
+.band-btn:disabled { opacity: .35; cursor: not-allowed; border-color: var(--line); }
 .band-btn.on { background: #b91c1c; border-color: var(--bad); box-shadow: 0 0 14px rgba(239,68,68,.45); }
 /* alert modal */
 .alert-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: none; justify-content: center; align-items: center; z-index: 1000; }
@@ -1061,6 +1141,7 @@ void registerWebRoutes() {
     server.on("/setband",        HTTP_POST, handleSetBand);
     server.on("/setstate",       HTTP_POST, handleSetState);
     server.on("/setdebug",       HTTP_POST, handleSetDebug);
+    server.on("/setprotection",  HTTP_POST, handleSetProtection);
     server.on("/style.css",      HTTP_GET,  handleCSS);
     server.on("/calibration",    HTTP_GET,  handleCalibrationPage);
     server.on("/getcalibration", HTTP_GET,  handleGetCalibration);

@@ -86,7 +86,8 @@ static bool parseAckResponse(const char* json, ResponseType expectedResponse) {
         // The backend answers any {"state":{...}} packet with this one string, so it
         // acknowledges the debug-only send as well as a full state send.
         return expectedResponse == RESPONSE_STATE_SEND ||
-               expectedResponse == RESPONSE_DEBUG_SEND;
+               expectedResponse == RESPONSE_DEBUG_SEND ||
+               expectedResponse == RESPONSE_PROTECTION_SEND;
     }
     if (strstr(json, "\"response\":\"calibration updated\"") != NULL) {
         LOG_TRACE("ACK: calibration updated");
@@ -252,6 +253,30 @@ void sendDebugState() {
     responseRequestTime = millis();
 }
 
+// Protection on/off as its own packet, for the same reason as sendDebugState(): switching
+// protection ON must work while transmitting, and the full state packet would re-assert
+// enabled/ptt/band. The requested value is kept for the retries — status.protection_enabled
+// is overwritten by every telemetry frame, which may still show the old value.
+static bool protectionRequest = false;
+
+void sendProtectionState(bool on) {
+    protectionRequest = on;
+    LOG_INFO("Sending protection flag: %s", on ? "ON" : "OFF");
+    char json[48];
+    snprintf(json, sizeof(json), "{\"state\":{\"protection_enabled\":%s}}", on ? "true" : "false");
+    Serial1.println(json);
+    waitingForResponse  = RESPONSE_PROTECTION_SEND;
+    responseRequestTime = millis();
+}
+
+bool bandAllowed(const char* band) {
+    if (status.bands <= 0) return true;   // mask not received yet: the backend still checks
+    for (int b = 0; b < CAL_BAND_COUNT; b++) {
+        if (!strcmp(band, CAL_BAND_NAMES[b])) return (status.bands >> b) & 1;
+    }
+    return false;
+}
+
 void sendCalibrationCommand() {
     LOG_INFO("Sending calibration request");
     Serial1.println("{\"command\":{\"value\":\"calibration\"}}");
@@ -272,6 +297,9 @@ void sendCalibrationData() {
         "\"acs_sens\":%.4f",
         calibration.voltage_coeff,  calibration.current_coeff,  calibration.rsrv_coeff,
         calibration.acs_zero,       calibration.acs_sens);
+    // Only a mask read from the backend (> 0) is ever sent.
+    if (calibration.band_mask > 0 && n > 0 && n < (int)sizeof(json))
+        n += snprintf(json + n, sizeof(json) - n, ",\"band_mask\":%d", calibration.band_mask);
     for (int b = 0; b < CAL_BAND_COUNT && n > 0 && n < (int)sizeof(json); b++) {
         n += snprintf(json + n, sizeof(json) - n,
             ",\"%s_fwd\":%.4f,\"%s_rev\":%.4f,\"%s_ifwd\":%.4f",
@@ -641,6 +669,7 @@ void handleResponseRetry() {
                 case RESPONSE_SETTINGS_SEND:      sendSettingsData();      ResponseTypeString = "settings send";      break;
                 case RESPONSE_STATE_SEND:         sendStateData();         ResponseTypeString = "state send";         break;
                 case RESPONSE_DEBUG_SEND:         sendDebugState();        ResponseTypeString = "debug send";         break;
+                case RESPONSE_PROTECTION_SEND:    sendProtectionState(protectionRequest); ResponseTypeString = "protection send"; break;
                 case RESPONSE_CALIBRATION_REQUEST:sendCalibrationCommand();ResponseTypeString = "calibration request";break;
                 case RESPONSE_CALIBRATION_SEND:   sendCalibrationData();   ResponseTypeString = "calibration send";   break;
                 default:

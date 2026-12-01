@@ -249,10 +249,13 @@ void txTimeoutChanged(lv_event_t *e) {
 
 void bandOpened(lv_event_t * /*e*/) {
     for (auto &m : BAND_BUTTONS) {
-        bool active = strcmp(state.band, m.band) == 0;
+        bool active  = strcmp(state.band, m.band) == 0;
+        bool allowed = bandAllowed(m.band);   // disabled on the calibration page -> grey, inert
         lv_obj_set_style_bg_color(*m.btn,
-            active ? lv_color_hex(0xC00000) : lv_color_hex(0x2196F3),
+            active ? lv_color_hex(0xC00000) : allowed ? lv_color_hex(0x2196F3) : lv_color_hex(0x606060),
             LV_PART_MAIN);
+        if (allowed) lv_obj_add_flag(*m.btn, LV_OBJ_FLAG_CLICKABLE);
+        else         lv_obj_remove_flag(*m.btn, LV_OBJ_FLAG_CLICKABLE);
     }
     if (requestAndWaitForSettings(300))
         set_switch_state(ui_autoSelectSwitch, settings.autoband);
@@ -306,7 +309,7 @@ void saveSettings(lv_event_t * /*e*/) {
     // Only a value read from the backend (> 0) is ever sent; overwrite it only if moved.
     if (txTimeoutTouched && settings.tx_timeout > 0)
         settings.tx_timeout      = lv_slider_get_value(ui_txTimeoutSlider) * 30;
-    status.protection_enabled    = lv_obj_get_state(ui_protectionSwitch) & LV_STATE_CHECKED;
+    // protection_enabled is not part of the save: the switch applies itself (toggleProtection).
     lv_dropdown_get_selected_str(ui_defaultBandDropdown, settings.default_band, sizeof(settings.default_band));
 
     if (settings.max_pump_speed_temp < settings.min_pump_speed_temp)
@@ -317,6 +320,20 @@ void saveSettings(lv_event_t * /*e*/) {
     LOG_INFO("Settings saved from UI, pushing to backend");
     sendStateData(false);   // fire-and-forget; the settings send below is tracked
     sendSettingsData();
+}
+
+// Protection switch on ui_protection2 — applied at once, not with "Save". Switching ON is
+// allowed in any state, also while transmitting (it only adds checks; the backend starts
+// them from clean counters). Switching OFF is refused while keyed, here and in the backend.
+void toggleProtection(lv_event_t *e) {
+    lv_obj_t *sw = lv_event_get_target_obj(e);
+    bool on = lv_obj_has_state(sw, LV_STATE_CHECKED);
+    if (backendBusy() || (!on && isTransmitting())) {
+        set_switch_state(sw, status.protection_enabled);   // revert the visual toggle
+        return;
+    }
+    status.protection_enabled = on;
+    sendProtectionState(on);
 }
 
 void toggleAutoBand(lv_event_t * /*e*/) {
@@ -333,10 +350,11 @@ void toggleAutoBand(lv_event_t * /*e*/) {
 void set_band(lv_event_t *e) {
     lv_obj_t *target = lv_event_get_target_obj(e);
     if (backendBusy() || isTransmitting()) return;   // no band change mid-transaction or during TX
-    memset(state.band, 0, sizeof(state.band));
 
     for (auto &m : BAND_BUTTONS) {
         if (target == *m.btn) {
+            if (!bandAllowed(m.band)) return;            // disabled band (backend refuses it too)
+            memset(state.band, 0, sizeof(state.band));
             strncpy(state.band, m.band, sizeof(state.band) - 1);
             LOG_INFO("Band set: %s", state.band);
             sendStateData();
