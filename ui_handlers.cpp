@@ -26,15 +26,22 @@ bool initDisplay() {
 // Single source of truth for the band-selection buttons. The addresses of the
 // ui_Button* globals are stable (the pointers themselves are populated by
 // ui_init()), so both bandOpened() and set_band() iterate this one table.
-struct BandButton { lv_obj_t** btn; const char* band; };
+// The caption is a separate sibling label laid over the button (SquareLine output), so it
+// is listed too: a disabled band hides both, and the remaining bands are packed into the
+// grid slots in order.
+struct BandButton { lv_obj_t** btn; lv_obj_t** label; const char* band; };
 static const BandButton BAND_BUTTONS[] = {
-    {&ui_Button160m, "160m"}, {&ui_Button80m,  "80m"},
-    {&ui_Button60m,  "60m"},  {&ui_Button40m,  "40m"},
-    {&ui_Button30m,  "30m"},  {&ui_Button20m,  "20m"},
-    {&ui_Button17m,  "17m"},  {&ui_Button15m,  "15m"},
-    {&ui_Button12m,  "12m"},  {&ui_Button10m,  "10m"},
-    {&ui_Button6m,   "6m"},
+    {&ui_Button160m, &ui_Label30, "160m"}, {&ui_Button80m, &ui_Label31, "80m"},
+    {&ui_Button60m,  &ui_Label32, "60m"},  {&ui_Button40m, &ui_Label33, "40m"},
+    {&ui_Button30m,  &ui_Label34, "30m"},  {&ui_Button20m, &ui_Label35, "20m"},
+    {&ui_Button17m,  &ui_Label36, "17m"},  {&ui_Button15m, &ui_Label37, "15m"},
+    {&ui_Button12m,  &ui_Label38, "12m"},  {&ui_Button10m, &ui_Label40, "10m"},
+    {&ui_Button6m,   &ui_Label41, "6m"},
 };
+// Grid slots of the bands screen (LV_ALIGN_CENTER offsets), row-major; the 12th slot
+// (bottom right) is the BACK button.
+static const int16_t BAND_SLOT_X[4] = {-183, -60, 63, 183};
+static const int16_t BAND_SLOT_Y[3] = {-26, 36, 100};
 
 // ─── LVGL display callbacks ───────────────────────────────────────────────────
 
@@ -206,6 +213,16 @@ void protectionOpened(lv_event_t * /*e*/) {
     lv_slider_set_value(ui_maxIPWRSlider, settings.max_input_power, LV_ANIM_OFF);
 
     set_switch_state(ui_protectionSwitch, status.protection_enabled);
+    // Only enabled bands are offered as the default (the backend refuses a disabled one).
+    {
+        char opts[64] = "";
+        for (auto &m : BAND_BUTTONS) {
+            if (!bandAllowed(m.band)) continue;
+            if (opts[0]) strcat(opts, "\n");
+            strcat(opts, m.band);
+        }
+        lv_dropdown_set_options(ui_defaultBandDropdown, opts);
+    }
     dropdown_set_by_text(ui_defaultBandDropdown, settings.default_band);
 
     // Slider is in 30 s units; the caption shows the backend's exact value (it may have
@@ -248,14 +265,24 @@ void txTimeoutChanged(lv_event_t *e) {
 }
 
 void bandOpened(lv_event_t * /*e*/) {
+    // Bands disabled on the calibration page are not shown at all; the enabled ones are
+    // packed into the grid slots in band order.
+    int slot = 0;
     for (auto &m : BAND_BUTTONS) {
-        bool active  = strcmp(state.band, m.band) == 0;
-        bool allowed = bandAllowed(m.band);   // disabled on the calibration page -> grey, inert
+        if (!bandAllowed(m.band)) {
+            lv_obj_add_flag(*m.btn,   LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(*m.label, LV_OBJ_FLAG_HIDDEN);
+            continue;
+        }
+        int16_t x = BAND_SLOT_X[slot % 4], y = BAND_SLOT_Y[slot / 4];
+        slot++;
+        lv_obj_remove_flag(*m.btn,   LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(*m.label, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_pos(*m.btn,   x, y);
+        lv_obj_set_pos(*m.label, x, y);
+        bool active = strcmp(state.band, m.band) == 0;
         lv_obj_set_style_bg_color(*m.btn,
-            active ? lv_color_hex(0xC00000) : allowed ? lv_color_hex(0x2196F3) : lv_color_hex(0x606060),
-            LV_PART_MAIN);
-        if (allowed) lv_obj_add_flag(*m.btn, LV_OBJ_FLAG_CLICKABLE);
-        else         lv_obj_remove_flag(*m.btn, LV_OBJ_FLAG_CLICKABLE);
+            active ? lv_color_hex(0xC00000) : lv_color_hex(0x2196F3), LV_PART_MAIN);
     }
     if (requestAndWaitForSettings(300))
         set_switch_state(ui_autoSelectSwitch, settings.autoband);

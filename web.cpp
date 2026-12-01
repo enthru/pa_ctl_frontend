@@ -497,8 +497,8 @@ void handleBandPage() {
                 document.querySelectorAll('.band-btn').forEach(btn => {
                     const i = CAL_ORDER.indexOf(btn.textContent.trim());
                     btn.classList.toggle('on', btn.textContent.trim() === data.band);
-                    // Disabled on the calibration page: greyed out and not clickable.
-                    btn.disabled = data.bands > 0 && i >= 0 && !((data.bands >> i) & 1);
+                    // Disabled on the calibration page: not shown at all (the grid reflows).
+                    btn.hidden = data.bands > 0 && i >= 0 && !((data.bands >> i) & 1);
                 });
             }).catch(console.error);
         });
@@ -682,11 +682,18 @@ void handleSettingsPage() {
                 document.getElementById('autoband').checked = data.autoband;
                 document.getElementById('debug').checked = data.debug;
                 const sel = document.getElementById('default_band');
+                // Bands disabled on the calibration page are removed: they cannot be the
+                // default (the backend refuses them). Matched by name (bit = backend band
+                // order), backwards so removing does not shift the indices still to visit.
+                const ORDER = ['160m','80m','60m','40m','30m','20m','17m','15m','12m','10m','6m'];
+                if (data.bands > 0) {
+                    for (let i = sel.options.length - 1; i >= 0; i--) {
+                        const bit = ORDER.indexOf(sel.options[i].value);
+                        if (bit >= 0 && !((data.bands >> bit) & 1)) sel.remove(i);
+                    }
+                }
                 for (let i = 0; i < sel.options.length; i++) {
-                    // Option order = backend band order; bands disabled on the calibration
-                    // page cannot be the default (the backend refuses them).
-                    sel.options[i].disabled = data.bands > 0 && !((data.bands >> i) & 1);
-                    if (sel.options[i].value === data.default_band) sel.selectedIndex = i;
+                    if (sel.options[i].value === data.default_band) { sel.selectedIndex = i; break; }
                 }
                 msg.textContent = '';
             })
@@ -1105,7 +1112,6 @@ button { font: inherit; }
 .band-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .band-btn { padding: 22px 10px; font-size: 1.25em; font-weight: 700; background: var(--card); color: var(--txt); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; transition: border-color .2s, background .2s; }
 .band-btn:hover { border-color: var(--acc); }
-.band-btn:disabled { opacity: .35; cursor: not-allowed; border-color: var(--line); }
 .band-btn.on { background: #b91c1c; border-color: var(--bad); box-shadow: 0 0 14px rgba(239,68,68,.45); }
 /* alert modal */
 .alert-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: none; justify-content: center; align-items: center; z-index: 1000; }
