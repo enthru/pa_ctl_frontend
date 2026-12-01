@@ -351,11 +351,12 @@ void saveSettings(lv_event_t * /*e*/) {
 
 // Protection switch on ui_protection2 — applied at once, not with "Save". Switching ON is
 // allowed in any state, also while transmitting (it only adds checks; the backend starts
-// them from clean counters). Switching OFF is refused while keyed, here and in the backend.
+// them from clean counters). Switching OFF only in standby: refused while the amp is enabled
+// or keyed, here and in the backend.
 void toggleProtection(lv_event_t *e) {
     lv_obj_t *sw = lv_event_get_target_obj(e);
     bool on = lv_obj_has_state(sw, LV_STATE_CHECKED);
-    if (backendBusy() || (!on && isTransmitting())) {
+    if (backendBusy() || (!on && (isTransmitting() || status.state))) {
         set_switch_state(sw, status.protection_enabled);   // revert the visual toggle
         return;
     }

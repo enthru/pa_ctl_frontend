@@ -562,10 +562,10 @@ void handleSetProtection() {
     if (!server.hasArg("on")) { server.send(400, "text/plain", "Missing on parameter"); return; }
     bool on = (server.arg("on") == "true");
     // Switching ON is allowed in any state, also while transmitting: it only adds checks
-    // (the backend starts them from clean counters). OFF is refused while keyed — the
-    // backend refuses it as well. Narrow packet, so enabled/ptt/band are not re-asserted.
+    // (the backend starts them from clean counters). OFF only in standby: refused while the
+    // amp is enabled or keyed — the backend refuses it as well. Narrow packet, so enabled/ptt/band are not re-asserted.
     if (backendBusy()) { server.send(409, "text/plain", "Backend busy"); return; }
-    if (!on && isTransmitting()) { server.send(409, "text/plain", "Transmitting"); return; }
+    if (!on && (isTransmitting() || status.state)) { server.send(409, "text/plain", "Amp on"); return; }
     status.protection_enabled = on;
     LOG_INFO("Protection set to %s via web", on ? "ON" : "OFF");
     sendProtectionState(on);
@@ -609,7 +609,7 @@ void handleSettingsPage() {
                             <label for="protection_enabled" class="toggle-label"></label>
                         </div>
                     </div>
-                    <small id="protMsg">Applies immediately. Can be switched on at any time, also while transmitting; off only when not keyed.</small>
+                    <small id="protMsg">Applies immediately. Can be switched on at any time, also while transmitting; off only with the amplifier off.</small>
                 </section>
                 <section class="card"><h2>Cooling curves</h2>
                     <p class="hint">PWM ramps from minimum at the lower temperature to full at the upper one.</p>
@@ -746,8 +746,8 @@ void handleSettingsPage() {
             .catch(e => {
                 box.checked = !box.checked;
                 msg.style.color = 'var(--bad)';
-                msg.textContent = (e.message === 'Transmitting') ? 'Cannot switch protection off while transmitting.'
-                                                                  : 'Backend busy, try again.';
+                msg.textContent = (e.message === 'Amp on') ? 'Switch the amplifier off first (protection can only be disabled in standby).'
+                                                            : 'Backend busy, try again.';
             });
         });
         document.addEventListener('DOMContentLoaded', () => loadSettings(1));
